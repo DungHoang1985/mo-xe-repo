@@ -51,10 +51,10 @@ class KiemPr(unittest.TestCase):
         dau = self.dau_pr or self.git("rev-parse", "nhanh")
         return json.dumps({"isPrivate": self.rieng} if lenh[1] == "repo" else {"headRefOid": dau, "statusCheckRollup": self.ci}).encode()
 
-    def chay(self, sha=None, pr=("--pr", "1"), goc="goc"):
+    def chay(self, sha=None, pr=("--pr", "1"), goc="goc", con=""):
         ra = io.StringIO()
         with mock.patch.object(kiem_pr, "goi", self.gia_gh), contextlib.redirect_stdout(ra):
-            ma = kiem_pr.main([str(self.kho), "--goc", goc, "--sha-bao-cao", self.git("rev-parse", "HEAD") if sha is None else sha, *pr])
+            ma = kiem_pr.main([str(self.kho / con), "--goc", goc, "--sha-bao-cao", self.git("rev-parse", "HEAD") if sha is None else sha, *pr])
         return ma, ra.getvalue()
 
     def thay(self, ma_thoat, *dau_hieu, **doi_so):
@@ -87,14 +87,41 @@ class KiemPr(unittest.TestCase):
                 self.rieng = True
                 self.thay(0, "[NHẮC] phép 1: CI chưa xanh")
         self.rieng = False
-        # Chạy lại đã xanh thì lượt đỏ cũ không tính, dù GitHub trả theo thứ tự nào.
-        self.ci = [XANH, do | {"startedAt": "2026-01-01"}, XANH | {"name": "bo", "conclusion": "SKIPPED"}, {"context": "ngoai", "state": "SUCCESS"}]
+        self.ci = [XANH, XANH | {"name": "bo", "conclusion": "SKIPPED"}, {"context": "ngoai", "state": "SUCCESS"}]
         self.thay(0)
+        # Chạy lại đã xanh thì lượt đỏ cũ không chặn, dù GitHub trả theo thứ tự nào.
+        for ci in ([XANH, do | {"startedAt": "2026-01-01"}], [do | {"startedAt": "2026-01-01"}, XANH]):
+            self.ci = ci
+            self.thay(0, "[NHẮC] phép 1: CI có lượt cũ không xanh, đã có lượt sau: thu")
         self.dau_pr = "0" * 40
         self.thay(1, "[CHẶN] phép 1: đầu PR trên GitHub là")
         self.ci = None
         self.thay(2, "[KHÔNG KIỂM ĐƯỢC] phép 1: không đọc được CI")
         self.thay(2, "[KHÔNG KIỂM ĐƯỢC] phép 1: chưa đưa --pr", pr=())
+
+    def test_ci_khong_chac_thi_khong_xanh(self):
+        self.commit({"a.txt": "b\n"})
+        cho = XANH | {"status": "QUEUED", "conclusion": ""}
+        for khac in (*(cho | {"startedAt": gio} for gio in (None, "0001-01-01T00:00:00Z", "2026-01-01")),
+                     XANH | {"conclusion": "CANCELLED", "startedAt": None}, XANH | {"conclusion": "FAILURE"}):
+            for ci in ([XANH, khac], [khac, XANH]):
+                with self.subTest(ci=ci):
+                    self.ci = ci
+                    self.thay(1, "[CHẶN] phép 1: CI chưa xanh: thu")
+
+    def test_ci_chi_co_viec_bi_bo_qua(self):
+        self.commit({"a.txt": "b\n"})
+        self.ci = [XANH | {"conclusion": "SKIPPED"}, XANH | {"name": "khac", "conclusion": "NEUTRAL"}]
+        self.thay(1, "[CHẶN] phép 1: CI chưa xanh: không có lượt nào thành công")
+        self.rieng = True
+        self.thay(0, "[NHẮC] phép 1: CI chưa xanh")
+
+    def test_chay_tu_thu_muc_con(self):
+        self.commit({"goi/b.txt": "b\n", "x.pyc": b"\0", ".gitignore": "x\n"})
+        self.git("update-index", "--assume-unchanged", "a.txt")
+        self.git("config", "diff.relative", "true")
+        self.thay(1, "[CHẶN] phép 4: assume-unchanged: a.txt", "[CHẶN] phép 6: tệp sinh ra: x.pyc", "[NHẮC] phép 5: đổi .gitignore", con="goi")
+        self.assertEqual(self.chay(con="goi"), self.chay())
 
     def test_giam_so_test(self):
         self.commit({"thu_x.py": HAI_TEST.replace("def test_b", "def bo_b")})
@@ -113,11 +140,9 @@ class KiemPr(unittest.TestCase):
         self.thay(0, "[NHẮC] phép 2: dòng mở test TS/JS 2 → 1")
 
     def test_bo_qua_test(self):
-        for dau in ("@pytest.mark.skip", '@pytest.mark.xfail(reason="x")', '@unittest.skip("x")', "@unittest.expectedFailure"):
-            with self.subTest(dau):
-                self.commit({"thu_x.py": f"{dau}\n{HAI_TEST}"})
-                self.thay(1, "[CHẶN] phép 3: thêm ")
-        for dau in ('@pytest.mark.skipif(x, reason="x")', "@unittest.skipUnless(x, 'x')"):
+        # Chỉ nhắc: xfail có thể có điều kiện, và nhắc tới tên chưa chắc là dùng để bỏ test.
+        for dau in ("@pytest.mark.skip", '@pytest.mark.xfail(reason="x")', '@pytest.mark.xfail(False, reason="x")', '@unittest.skip("x")',
+                    "@unittest.expectedFailure", '@pytest.mark.skipif(x, reason="x")', "@unittest.skipUnless(x, 'x')", "print(pytest.mark.skip)"):
             with self.subTest(dau):
                 self.commit({"thu_x.py": f"{dau}\n{HAI_TEST}"})
                 self.thay(0, "[NHẮC] phép 3: thêm ")

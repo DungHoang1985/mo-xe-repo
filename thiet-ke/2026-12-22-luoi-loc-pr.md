@@ -35,14 +35,14 @@ python -I scripts/kiem_pr.py [kho] --sha-bao-cao <sha> --pr <số> [--goc origin
 
 | Phép | Kiểm gì | Mức |
 |---|---|---|
-| 1 | SHA trong báo cáo là đầu nhánh, và lượt CI mới nhất của mỗi việc đã xanh ở đúng SHA đó | CHẶN. Kho riêng tư có CI chưa xanh thì NHẮC, vì Actions có thể không chạy được |
+| 1 | SHA trong báo cáo là đầu nhánh, và CI ở đúng SHA đó có lượt thành công, không còn lượt nào đỏ hay đang chờ | CHẶN. Lượt đỏ cũ đã có lượt sau thì NHẮC. Kho riêng tư có CI chưa xanh cũng chỉ NHẮC, vì Actions có thể không chạy được |
 | 2 | Tổng số hàm `test*` trong các tệp Python bị đổi không giảm | CHẶN. Mất tên mà tổng không giảm, hoặc số dòng mở test TS/JS giảm, thì NHẮC |
-| 3 | Không thêm chỗ bỏ qua test | CHẶN với `skip`, `xfail`, `expectedFailure` của pytest và unittest gắn vào test. Dạng có điều kiện, và skip/only/todo của TS/JS, thì NHẮC |
+| 3 | Không thêm chỗ bỏ qua test | NHẮC, vì máy không chắc chỗ đó có thật sự bỏ test hay không |
 | 4 | Không tệp nào trong worktree mang dấu `assume-unchanged` hoặc `skip-worktree` | CHẶN. `skip-worktree` khi đang bật sparse checkout thì NHẮC |
 | 5 | Có đổi `.gitignore` hoặc workflow CI | NHẮC |
 | 6 | Không đưa vào `.pyc`, `__pycache__`, `node_modules`, `.DS_Store`, `Thumbs.db` | CHẶN. Tệp đó đã gỡ nhưng còn trong lịch sử nhánh, tệp nhị phân, email hay đường dẫn máy ở dòng mới thì NHẮC |
 
-So sánh từ tổ tiên chung của gốc và đầu nhánh, nên cần `git fetch` trước. Tệp đổi tên được tính là xóa rồi thêm, nhờ vậy dời test sang tệp khác không bị coi là mất. Script không ghi gì, không in nội dung dòng có email hay đường dẫn máy, và chỉ gọi mạng qua `gh` khi có `--pr`.
+So sánh từ tổ tiên chung của gốc và đầu nhánh, nên cần `git fetch` trước. Chạy từ thư mục con cho kết quả như chạy ở gốc kho. Tệp đổi tên được tính là xóa rồi thêm, nhờ vậy dời test sang tệp khác không bị coi là mất. Script không ghi gì, không in nội dung dòng có email hay đường dẫn máy, và chỉ gọi mạng qua `gh` khi có `--pr`.
 
 ### Máy không bắt được gì
 
@@ -50,6 +50,7 @@ So sánh từ tổ tiên chung của gốc và đầu nhánh, nên cần `git fe
 - **Bỏ test bằng cách khác**: đổi cấu hình bộ chạy, đặt biệt danh cho `skip`, hoặc xóa tham số của test có nhiều bộ dữ liệu.
 - **Workflow bị nới.** Script chỉ báo là có đổi, người soát phải đọc.
 - **Dấu ẩn trên máy khác.** Phép 4 chỉ thấy worktree đang chạy, không thấy worktree của tác giả nếu chạy ở nơi khác.
+- **PR rất lớn.** Chưa đo. Script đọc trọn mọi tệp bị đổi vào bộ nhớ.
 - **Khóa truy cập.** Không quét, vì mẫu hiện có báo nhầm nhiều trên mã nguồn.
 
 ## 5. Kế hoạch thực hiện

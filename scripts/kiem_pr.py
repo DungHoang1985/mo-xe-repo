@@ -20,8 +20,7 @@ from quet_rieng_tu import RULES
 
 CHAN, NHAC, KHONG_KIEM = "CHẶN", "NHẮC", "KHÔNG KIỂM ĐƯỢC"
 SINH_RA = re.compile(r"(?:^|/)(?:__pycache__|node_modules)/|\.py[co]$|(?:^|/)(?:\.DS_Store|Thumbs\.db)$")
-BO_QUA = re.compile(r"(?:pytest\.mark|unittest)\.(?:skip|xfail|expectedFailure)")
-BO_QUA_CO_DIEU_KIEN = re.compile(r"pytest\.mark\.skipif|unittest\.skip(?:If|Unless)|pytest\.(?:skip|xfail|importorskip)|self\.skipTest")
+BO_QUA = re.compile(r"pytest\.(?:mark\.)?(?:skip|skipif|xfail|importorskip)|unittest\.(?:skip|skipIf|skipUnless|expectedFailure)|self\.skipTest")
 DUOI_TS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 TEST_TS = re.compile(r"\s*(?:it|test)(?:\.\w+)*\(")
 BO_QUA_TS = re.compile(r"\s*(?:it|test|describe)\.(?:skip|only|todo)\b|\s*(?:xit|xdescribe|fit|fdescribe)\(")
@@ -67,7 +66,7 @@ def kiem_sha(dau, sha_bao_cao):
 
 
 def kiem_ci(kho, dau, pr):
-    """Lượt CI mới nhất của mỗi việc phải xanh ở đúng đầu nhánh; kho riêng tư chỉ nhắc."""
+    """CI ở đúng đầu nhánh phải có lượt thành công và không còn lượt nào đỏ hay đang chờ; kho riêng tư chỉ nhắc."""
     if not pr:
         yield KHONG_KIEM, "chưa đưa --pr nên không biết CI"
         return
@@ -80,30 +79,35 @@ def kiem_ci(kho, dau, pr):
     if tt["headRefOid"] != dau:
         yield CHAN, f"đầu PR trên GitHub là {tt['headRefOid']}, khác bản đang kiểm {dau}"
         return
-    moi_nhat = {(v.get("workflowName"), v.get("name") or v.get("context")): v
-                for v in sorted(tt["statusCheckRollup"] or [], key=lambda v: v.get("startedAt") or "")}
-    chua_xanh = [str(ten) for (_, ten), v in moi_nhat.items()
-                 if (v.get("conclusion") or v.get("state")) not in ("SUCCESS", "NEUTRAL", "SKIPPED")]
-    if chua_xanh or not moi_nhat:
-        yield NHAC if rieng else CHAN, "CI chưa xanh: " + (", ".join(chua_xanh) or "không có lượt chạy nào")
+    # (việc, giờ bắt đầu, kết quả). Lượt chưa bắt đầu có giờ trống hoặc năm 0001.
+    luot = [((v.get("workflowName"), v.get("name") or v.get("context")), (v.get("startedAt") or "0001").removeprefix("0001"),
+             v.get("conclusion") or v.get("state") or "") for v in tt["statusCheckRollup"] or []]
+    dat = ("SUCCESS", "NEUTRAL", "SKIPPED")
+    do = [(viec, gio, kq) for viec, gio, kq in luot if kq not in dat]
+    # Chỉ coi là lượt cũ khi đã xong và biết chắc có lượt cùng việc bắt đầu sau nó.
+    cu = [(viec, gio, kq) for viec, gio, kq in do if gio[:1].isdigit() and kq not in ("", "PENDING", "EXPECTED")
+          and any(v == viec and g > gio for v, g, _ in luot)]
+    chua_xanh = sorted({str(x[0][1]) for x in do if x not in cu})
+    if chua_xanh or not any(kq == "SUCCESS" for _, _, kq in luot):
+        yield NHAC if rieng else CHAN, "CI chưa xanh: " + (", ".join(chua_xanh) or "không có lượt nào thành công")
+    elif cu:
+        yield NHAC, "CI có lượt cũ không xanh, đã có lượt sau: " + ", ".join(sorted({str(x[0][1]) for x in cu}))
 
 
 def doc_test_python(tho):
-    """Trả (số lần xuất hiện của mỗi tên hàm test, các chỗ bỏ qua vô điều kiện, các chỗ bỏ qua có điều kiện)."""
-    ten, bo, bo_co_dk = Counter(), Counter(), Counter()
+    """Trả (số lần xuất hiện của mỗi tên hàm test, số lần nhắc tới mỗi cách bỏ qua test)."""
+    ten, bo = Counter(), Counter()
     for nut in ast.walk(ast.parse(tho or b"")):
         if isinstance(nut, (ast.FunctionDef, ast.AsyncFunctionDef)) and nut.name.startswith("test"):
             ten[nut.name] += 1
-        elif isinstance(nut, ast.Attribute):
-            goi_ten = ast.unparse(nut)
-            bo[goi_ten] += bool(BO_QUA.fullmatch(goi_ten))
-            bo_co_dk[goi_ten] += bool(BO_QUA_CO_DIEU_KIEN.fullmatch(goi_ten))
-    return ten, bo, bo_co_dk
+        elif isinstance(nut, ast.Attribute) and BO_QUA.fullmatch(goi_ten := ast.unparse(nut)):
+            bo[goi_ten] += 1
+    return ten, bo
 
 
 def kiem_test(doi):
-    """Số hàm test không được giảm, và không được thêm chỗ bỏ qua test."""
-    truoc, sau = ([Counter(), Counter(), Counter()] for _ in range(2))
+    """Số hàm test không được giảm; thêm chỗ bỏ qua test thì nhắc."""
+    truoc, sau = ([Counter(), Counter()] for _ in range(2))
     for ten_tep, hai_ban in doi.items():
         if ten_tep.endswith(".py"):
             try:
@@ -118,9 +122,8 @@ def kiem_test(doi):
     if mat:
         cu, moi = truoc[0].total(), sau[0].total()
         yield "2", CHAN if moi < cu else NHAC, f"test Python {cu} → {moi}, mất: {', '.join(sorted(mat))}"
-    for i, muc in ((1, CHAN), (2, NHAC)):
-        if them := +(sau[i] - truoc[i]):
-            yield "3", muc, "thêm " + ", ".join(f"{t} ×{n}" for t, n in sorted(them.items()))
+    if them := sau[1] - truoc[1]:
+        yield "3", NHAC, "thêm " + ", ".join(f"{t} ×{n}" for t, n in sorted(them.items()))
     # TypeScript chỉ đếm theo dòng nên không chắc chắn, chỉ nhắc.
     ts = [[d for ten, hai_ban in doi.items() if ten.endswith(DUOI_TS) for d in chu(hai_ban[i]).splitlines()] for i in (0, 1)]
     cu, moi = (sum(bool(TEST_TS.match(d)) for d in dong) for dong in ts)
@@ -173,7 +176,11 @@ def kiem_tep_la(kho, goc, dau, doi):
 
 
 def kiem(kho, goc, dau, sha_bao_cao, pr):
-    """Sinh (số phép, mức, chữ)."""
+    """Sinh (số phép, mức, chữ). Luôn chạy từ gốc kho, vì git ở thư mục con chỉ thấy một phần."""
+    try:
+        kho = git(kho, "rev-parse", "--show-toplevel").rstrip("\r\n")
+    except KhongKiemDuoc:
+        pass  # kho bare không có worktree; phép 4 sẽ báo không kiểm được
     dau = git(kho, "rev-parse", "--verify", f"{dau}^{{commit}}").strip()
     goc = git(kho, "merge-base", goc, dau).strip()
     doi = doc_thay_doi(kho, goc, dau)
