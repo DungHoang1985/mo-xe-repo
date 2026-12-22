@@ -1,6 +1,6 @@
 # mo-xe-repo
 
-Mỗi đợt đọc mã nguồn mở tạo ra một bản thiết kế để đội phụ trách có thể áp dụng kỹ thuật vào dự án đích. Kho này chỉ lưu thiết kế, còn mã triển khai nằm ở dự án đích.
+Mỗi đợt đọc mã nguồn mở tạo ra một bản thiết kế để đội phụ trách có thể áp dụng kỹ thuật vào dự án đích. Kho này lưu thiết kế và vài công cụ kiểm dùng chung, còn mã triển khai nằm ở dự án đích.
 
 ## Viết một bản thiết kế
 
@@ -18,3 +18,13 @@ Sao chép [mẫu trống](thiet-ke/_mau.md) thành `thiet-ke/<yyyy-mm-dd>-<chu-d
 Codex đọc mã nguồn mà không cài hay chạy mã ngoài, rồi viết thiết kế. Duet kiểm mù nghiêm từng bản. Tác giả sửa hết điểm NẶNG và VỪA trước khi xin duyệt lại. Sau khi duyệt, Thủy Còi giao đội phụ trách dự án đích triển khai.
 
 Kho công khai chỉ dùng tên thành phần chung như “plugin theo dõi phiên” hoặc “MCP AutoCAD”. Giữ đường dẫn máy, email, khóa truy cập và dữ liệu riêng ngoài kho. Trước khi đẩy, chạy `python scripts/quet_rieng_tu.py` từ gốc kho và tự rà nội dung riêng mà máy khó nhận biết.
+
+## Công cụ kiểm
+
+| Công cụ | Việc | Thiết kế |
+|---|---|---|
+| `scripts/quet_rieng_tu.py` | Tìm email, đường dẫn máy, khóa truy cập trong Markdown | |
+| `scripts/kiem_giay_phep.py` | Chặn mã nhúng có giấy phép lạ, thiếu hoặc loại trừ AI | [Cổng giấy phép](thiet-ke/2026-12-22-cong-giay-phep.md) |
+| `scripts/kiem_skill.py` | So thư mục skill với bản kê đã duyệt, tìm ký tự ẩn và liên kết hỏng | [Toàn vẹn skill](thiet-ke/2026-12-22-toan-ven-skill.md) |
+
+Chỉ dùng thư viện chuẩn, cần Python 3.11 trở lên. Hai tệp `scripts/thu_*.py` là phép thử, CI chạy trên mỗi PR.
