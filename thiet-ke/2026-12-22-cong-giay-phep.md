@@ -34,7 +34,7 @@ licensee so tập từ bằng hệ số Dice ([dice.rb:5–15](https://github.co
 | Nguồn và giấy phép được ghi tay trong tệp nguồn đi kèm từng gói. Theo bản đọc ngày 21/12/2026, không workflow nào ở bốn dự án đã xem kiểm LICENSE. Chưa đo lại trong đợt này. | Mỗi PR được kiểm. Thiếu giấy phép, giấy phép lạ hoặc giấy phép đã đổi đều làm CI đỏ. |
 | CI của kho này chỉ quét riêng tư trong Markdown. | Có thêm cổng giấy phép. Kho đang có 0 mục giấy phép và chưa có LICENSE của chính mình (mục 6). |
 
-Đã đo trên 198 tệp giấy phép khác nhau của các gói Python và npm cài sẵn trên một máy: 142 tệp khớp nguyên văn và qua, 56 tệp chờ người xem, không tệp nào bị xếp đỏ. Nhóm chờ chủ yếu là BSD đổi câu chữ, MIT kèm giấy phép thứ hai và Apache thiếu phần đầu. Đây là mức phiền phải chấp nhận khi áp vào kho có nhiều mã nhúng. Sau 30 ngày áp dụng, đếm số ngoại lệ đã duyệt và số lần chặn nhầm để xem có cần thêm mẫu.
+Đã đo trên 198 tệp giấy phép khác nhau của các gói Python và npm cài sẵn trên một máy: 138 tệp khớp nguyên văn và qua, 60 tệp chờ người xem, không tệp nào bị xếp đỏ. Nhóm chờ chủ yếu là BSD đổi câu chữ, MIT kèm giấy phép thứ hai và Apache thiếu phần đầu. Đây là mức phiền phải chấp nhận khi áp vào kho có nhiều mã nhúng. Sau 30 ngày áp dụng, đếm số ngoại lệ đã duyệt và số lần chặn nhầm để xem có cần thêm mẫu.
 
 ## 4. Thiết kế chi tiết
 
@@ -44,12 +44,12 @@ Script lấy danh sách từ chỉ mục git, nên `node_modules` bị bỏ qua 
 
 | Nguồn thông tin | Cách kiểm |
 |---|---|
-| Tệp LICENSE, COPYING, UNLICENSE, thư mục `LICENSES` | Bỏ dòng bản quyền, tiêu đề, dấu câu, số thứ tự rồi so SHA-256 toàn văn |
-| Dòng khai SPDX trong 30 dòng đầu mỗi tệp | Đọc biểu thức. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, sai cú pháp thì vàng |
-| `package.json`, `pyproject.toml`, `Cargo.toml` | Đọc trường giấy phép. Tệp ở gốc hoặc gói `private` được phép bỏ trống |
+| Tệp LICENSE, COPYING, UNLICENSE, thư mục `LICENSES` | Bỏ tiêu đề và dòng bản quyền ở đầu tệp, bỏ dấu câu thông thường và số thứ tự, rồi so SHA-256 toàn văn. Nhận UTF-8 và Windows-1252 |
+| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
+| `package.json`, `pyproject.toml`, `Cargo.toml` | Đọc trường giấy phép. Tệp ở gốc hoặc gói `private` được phép bỏ trống. Tệp được `license-file`, `license-files` trỏ tới bị so toàn văn dù tên là gì |
 | `package-lock.json` | Đọc giấy phép npm ghi sẵn cho từng phụ thuộc |
-| Thư mục `vendor`, `third_party`, `external`… | Mỗi thành phần ngay bên dưới phải có tệp giấy phép riêng |
-| `NOTICE` và tệp thông báo bên thứ ba | Chỉ tìm điều khoản loại trừ AI |
+| Thư mục `vendor`, `third_party`, `external`… | Mỗi thành phần ngay bên dưới phải có tệp giấy phép riêng, kể cả khi lồng nhau |
+| `NOTICE` và tệp thông báo bên thứ ba | Loại trừ AI thì đỏ. Nhắc Commons Clause, AGPL, GPL và các loại không thuộc nhóm xanh thì vàng |
 
 ### Ba nhóm
 
@@ -62,6 +62,12 @@ Script lấy danh sách từ chỉ mục git, nên `node_modules` bị bỏ qua 
 AGPL và giấy phép cấm thương mại nằm ở vàng vì đúng hay sai tùy dự án: để đọc tham khảo thì được, nhúng vào sản phẩm phân phối thì không. Dự án thương mại khai `do_them` để chuyển chúng sang đỏ.
 
 Chỉ thấy tên “Anthropic” hay “OpenAI” thì chưa đủ để xếp đỏ, vì các hãng này cũng phát hành mã MIT và ghi tên ở dòng bản quyền. Cổng đòi thêm từ mang nghĩa loại trừ nằm ngoài dòng bản quyền.
+
+### Dòng bản quyền
+
+Dòng bản quyền là phần duy nhất được phép khác mẫu, nên cũng là chỗ dễ giấu điều khoản nhất. Script dùng danh sách trắng: năm, tên viết hoa đầu, vài từ nối, email, địa chỉ web, tối đa 200 ký tự. Câu thứ hai, dấu chấm phẩy giữa dòng, ký tự ẩn hoặc chữ thường lạ đều làm dòng đó bị giữ lại để so, và tệp rơi về vàng. Dòng bản quyền nằm sau phần đầu cũng làm lệch mã, trừ đúng một dòng trong phụ lục Apache.
+
+Khi so toàn văn, chỉ dấu câu trong một danh sách ngắn được bỏ qua. Mọi ký tự khác, kể cả ký tự ẩn, đều làm lệch mã. Dòng báo nêu lý do: có ký tự ẩn, không đọc được bảng mã, hay lệch câu chữ.
 
 ### Ngoại lệ
 
@@ -88,7 +94,7 @@ Vân tay là SHA-256 của nội dung đã duyệt. Tệp giấy phép đổi, p
 ```text
 python -I scripts/kiem_giay_phep.py [gốc-kho] [--chinh-sach tệp.json]
 0  qua
-1  có mục bị chặn, mỗi mục một dòng gồm nhóm, đường dẫn, giấy phép, vân tay
+1  có mục bị chặn, mỗi mục một dòng gồm nhóm, đường dẫn, giấy phép, vân tay, lý do
 2  không kiểm được, ví dụ sai gốc kho hoặc chính sách hỏng
 ```
 
@@ -100,7 +106,8 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 - **Phụ thuộc Python và khóa yarn, pnpm, Cargo, Go.** Các tệp này không ghi giấy phép. Cổng in `CHƯA KIỂM` chứ không báo đạt.
 - **Khai báo sai.** Gói ghi MIT trong manifest nhưng tệp giấy phép nói khác thì chỉ lộ ra nếu tệp đó nằm trong kho.
 - **Điều khoản nằm trong README hoặc trang web.** Cổng không đọc.
-- **Điều khoản ngắn viết khéo trong dòng bản quyền.** Dòng quá 120 ký tự hoặc chứa từ như “use”, “except” bị giữ lại để so, nhưng danh sách từ này không thể đủ.
+- **Mệnh đề ngắn viết hoa từng chữ như một cái tên trong dòng bản quyền.** Các từ như “Use”, “Except”, “Banned” bị bắt, nhưng danh sách từ này không thể đủ, nhất là với tiếng Việt.
+- **Khai báo SPDX nằm giữa tài liệu.** Tài liệu hay trích ví dụ, nên chỉ 30 dòng đầu được tính.
 - **Cách diễn đạt loại trừ AI chưa biết.** Vẫn bị chặn ở vàng vì lệch nguyên văn, nhưng người duyệt có thể không nhận ra.
 - **PR tự sửa cổng.** Workflow `pull_request` chạy bản nằm trong PR. Sửa script, chính sách hoặc workflow phải được người khác soát.
 
@@ -123,9 +130,9 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 | Phân loại mục vàng | Muse tóm tắt, chủ dự án quyết | Ngoại lệ có lý do và hạn, hoặc gỡ mã | 0,5–1 mỗi dự án |
 | Chép script, phép thử, workflow kèm commit nguồn | Codex medium | CI xanh, bật thành bước bắt buộc | 0,5 mỗi dự án |
 
-- **Ca đúng.** MIT nguyên văn, kể cả tiêu đề Markdown, xuống dòng kiểu Windows và bản quyền của một hãng AI. Trên Ubuntu thử thêm văn bản Apache-2.0 có sẵn của hệ điều hành.
-- **Ca cố ý sai.** MIT thêm một câu, điều khoản giấu trong dòng bản quyền, giấy phép loại trừ AI, SPDX hỏng, thư mục nhúng thiếu giấy phép, khóa npm có GPL hoặc bỏ trống, ngoại lệ hết hạn, ngoại lệ sai vân tay, ngoại lệ cho mục đỏ, kho rỗng. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
-- **Kiểm chính phép thử.** Vô hiệu lần lượt tám nhánh trong bản sao tạm của script, cả tám đều làm bộ thử trượt.
+- **Ca đúng.** MIT nguyên văn, kể cả tiêu đề Markdown, xuống dòng kiểu Windows, chữ © mã Windows-1252, nhiều người giữ bản quyền, tên có dấu và bản quyền của một hãng AI. Tài liệu và chuỗi trong mã chỉ nhắc tới SPDX. Trên Ubuntu thử thêm văn bản Apache-2.0 có sẵn của hệ điều hành.
+- **Ca cố ý sai.** MIT thêm một câu, điều khoản giấu trong dòng bản quyền, ký tự ẩn, bảng mã hỏng, tệp điều khoản tên lạ, thư mục nhúng lồng nhau, symlink, submodule, giấy phép loại trừ AI, SPDX hỏng, thư mục nhúng thiếu giấy phép, khóa npm có GPL hoặc bỏ trống, ngoại lệ hết hạn, ngoại lệ sai vân tay, ngoại lệ cho mục đỏ, kho rỗng. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
+- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Đợt sửa sau kiểm mù thử 22 nhánh của script này, bắt đủ.
 - **Cách lùi.** Gỡ bước CI. Script không ghi gì vào kho nên không cần dọn. Sau khi lùi, quay về ghi nguồn bằng tay.
 - Phụ thuộc: áp vào từng dự án qua phiếu riêng, sau khi thiết kế này được duyệt.
 

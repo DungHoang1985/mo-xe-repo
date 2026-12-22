@@ -15,7 +15,7 @@
 
 ### Một mã cho cả thư mục
 
-`makeManifest` xếp các hàng gồm đường dẫn, số byte và SHA-256 theo tên, đặt nhãn lược đồ phía trước rồi băm một lần ([bundle-manifest.ts:36–70](https://github.com/noteflowai/dsh-skills-anywhere/blob/59f82fc6d724d30007ecffe55d3b0f25d29dc34c/src/bundle-manifest.ts#L36-L70)). Khi lệch, `compareManifests` nêu tệp thêm, mất và sửa ([bundle-manifest.ts:81–96](https://github.com/noteflowai/dsh-skills-anywhere/blob/59f82fc6d724d30007ecffe55d3b0f25d29dc34c/src/bundle-manifest.ts#L81-L96)). Người duyệt chỉ cần đối chiếu một mã, còn máy vẫn chỉ ra đúng tệp.
+`makeManifest` nhận các hàng gồm đường dẫn, số byte và SHA-256, từ chối nếu đường dẫn chưa xếp tăng dần hoặc bị trùng, rồi băm nhãn lược đồ cùng các hàng theo đúng thứ tự đó ([bundle-manifest.ts:36–70](https://github.com/noteflowai/dsh-skills-anywhere/blob/59f82fc6d724d30007ecffe55d3b0f25d29dc34c/src/bundle-manifest.ts#L36-L70)). Khi lệch, `compareManifests` nêu tệp thêm, mất và sửa ([bundle-manifest.ts:81–96](https://github.com/noteflowai/dsh-skills-anywhere/blob/59f82fc6d724d30007ecffe55d3b0f25d29dc34c/src/bundle-manifest.ts#L81-L96)). Người duyệt chỉ cần đối chiếu một mã, còn máy vẫn chỉ ra đúng tệp.
 
 ### Lệch mã thì không nạp
 
@@ -61,7 +61,7 @@ Một tệp JSON đặt ngoài các thư mục skill, được git theo dõi. M�
 }
 ```
 
-Script chỉ nhận đúng dạng do nó ghi ra. Sửa tay, khóa trùng hoặc đổi kiểu xuống dòng đều làm nó dừng với mã 2.
+Script chỉ nhận đúng dạng do nó ghi ra. Sửa tay, khóa trùng, hàng trùng, sai thứ tự, sai kiểu dữ liệu hoặc đổi kiểu xuống dòng đều làm nó dừng với mã 2.
 
 ### Hai lệnh
 
@@ -81,11 +81,12 @@ python -I scripts/kiem_skill.py lap  <gốc-skill> --ban-ke <tệp.json> --phieu
 |---|---|
 | `ban-ke` | Tệp thêm, mất, sửa; skill mới hoặc biến mất |
 | `ngoai-phieu` | Khi `lap`: skill đổi mà không được nêu, hoặc được nêu mà không đổi |
-| `ky-tu-an` | Ký tự ẩn trong mọi tệp chữ, không riêng `SKILL.md` |
+| `ky-tu-an` | Ký tự ẩn trong mọi tệp chữ và trong tên tệp. Xét theo phân loại Unicode chứ không theo danh sách mã; emoji ghép đúng cách và chữ Việt tổ hợp vẫn qua |
 | `utf-8` | Tệp chữ không phải UTF-8 |
 | `frontmatter` | Thiếu dấu mở hoặc đóng, thiếu hay trùng khóa, `name` khác tên thư mục, quá 64 và 1.024 ký tự ([specification.mdx:59–94](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx#L59-L94)), dấu hai chấm không đặt trong nháy |
-| `lien-ket` | Liên kết Markdown tới tệp không có, sai hoa thường, hoặc ra ngoài skill |
+| `lien-ket` | Liên kết Markdown tới tệp không có, sai hoa thường, hoặc ra ngoài skill. Giao thức chỉ nhận http, https, mailto |
 | `lien-ket-tuong-trung` | Symlink hoặc junction bên trong gốc skill |
+| `git-trong-skill`, `bo-dem` | Thư mục `.git` bên trong skill; tệp không phải `.pyc` nằm trong `__pycache__` |
 | `long-nhau`, `ten-tep` | Skill nằm trong skill khác, tên `skill.md` viết thường |
 
 ### Chạy trên máy, vì kho riêng tư không có Actions
@@ -112,8 +113,10 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 - **Người có quyền ghi cả skill lẫn bản kê.** Họ chạy `lap` với một mã phiếu bịa thì máy không biết. Người duyệt phải đối chiếu mã trong phiếu với bản kê, và soát phần thay đổi của bản kê trong git.
 - **Hook bị bỏ qua.** Hook trên máy tắt được. Bước chặn chính là script đồng bộ.
 - **Khoảng giữa hai lần chạy.** Sửa đổi qua junction có tác dụng cho tới lần kiểm kế tiếp.
-- **Bộ đệm `__pycache__`.** Không băm vì Python tự sinh ra khi chạy skill. Script in lưu ý để người dùng xóa.
+- **Nội dung tệp `.pyc` trong `__pycache__`.** Không băm vì Python tự sinh ra khi chạy skill. Script in lưu ý để người dùng xóa, và chặn mọi thứ khác nằm ở đó.
 - **Tệp ngoài thư mục skill** mà skill gọi tới, và nội dung tải từ mạng lúc chạy.
+- **Biến trong liên kết.** `${CLAUDE_SKILL_DIR}/tệp.md` bị báo là liên kết hỏng vì script không thay biến.
+- **Skill có chữ Ả Rập hoặc Ba Tư.** Ký tự định hướng và ký tự nối dùng hợp lệ ở đó vẫn bị báo là ẩn.
 - **YAML đầy đủ.** Script chỉ hiểu phần `name`, `description` và khóa cấp một. Chưa đối chiếu với bộ đọc thật của Claude Code.
 - **Ký tự trông giống nhau**, như chữ a Latin và Kirin.
 
@@ -137,8 +140,9 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 | Thử trên máy thật | Antigravity | Sửa thử một script trong bản sao, đồng bộ phải dừng | 0,5 |
 
 - **Ca đúng.** Skill có phụ lục, script, ảnh, emoji ghép, tệp PowerShell có BOM. Lập rồi kiểm phải đạt.
-- **Ca cố ý sai.** Sửa script mà giữ `SKILL.md`, thêm hoặc xóa tệp, thêm hoặc mất skill, sửa ngoài phiếu, sửa tay bản kê, bảy loại ký tự ẩn, tệp UTF-16, mười lỗi frontmatter, năm kiểu liên kết hỏng, junction trên Windows và symlink trên Linux, sai gốc. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
-- **Kiểm chính phép thử.** Vô hiệu lần lượt chín nhánh trong bản sao tạm của script, cả chín đều làm bộ thử trượt.
+- **Ca cố ý sai.** Sửa script mà giữ `SKILL.md`, thêm hoặc xóa tệp, thêm hoặc mất skill, sửa ngoài phiếu, sửa tay bản kê, bản kê sai hàng, bản kê đặt trong skill, tệp đổi khi đang đọc, ký tự ẩn đủ nhóm trong nội dung và tên tệp, tệp UTF-16, mười lỗi frontmatter, liên kết hỏng và giao thức lạ, `.git` và tệp lạ trong bộ đệm, junction trên Windows và symlink trên Linux, sai gốc. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
+- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Đợt sửa sau kiểm mù thử 13 nhánh của script này, bắt đủ.
+- **Đo chặn nhầm.** Quét 405 skill thật đã cài trên một máy: ký tự ẩn chỉ bị báo ở một skill chuyên soát chữ Ả Rập, không emoji nào bị báo nhầm.
 - **Cách lùi.** Bỏ lệnh gọi khỏi script đồng bộ và hook, giữ bản kê để đối chiếu. Đồng bộ trở lại như cũ vì công cụ không sửa skill.
 - Tổng 3–5 giờ công. Phụ thuộc vào phiếu riêng của kho tri thức.
 

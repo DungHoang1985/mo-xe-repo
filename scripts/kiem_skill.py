@@ -15,6 +15,7 @@ import posixpath
 import re
 import stat
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -22,14 +23,15 @@ LUOC_DO = "mo-xe-repo/skill/v1"
 DUOI_CHU = {"", ".md", ".txt", ".py", ".ps1", ".psm1", ".sh", ".bat", ".cmd", ".js", ".mjs", ".ts",
             ".json", ".yaml", ".yml", ".toml", ".ini", ".csv", ".html", ".css", ".xml"}
 
-# Ký tự không hiện ra hoặc đảo chiều đọc. BOM đầu tệp và ký tự nối trong emoji là dùng bình thường.
-KY_TU_AN = re.compile(
-    "[\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f"
-    "\u00ad\u034f\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069"
-    "\u3164\ufeff\uffa0\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
-    "|[\ufe00-\ufe0f]{2,}"
+# Ẩn theo phân loại Unicode: định dạng, điều khiển, xuống dòng lạ. Thêm các chữ trống mà Unicode xếp loại khác.
+NHOM_AN = {"Cf", "Cc", "Zl", "Zp"}
+CHU_TRONG = set("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3164\uffa0")
+# Trong emoji, ký tự chọn kiểu, ký tự nối và thẻ cờ vùng là dùng bình thường.
+HINH = "[\u00a9\u00ae\u203c\u2049\u2122\u2139\u2190-\u27ff\u2900-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff]"
+EMOJI = re.compile(
+    "\U0001f3f4[\U000e0030-\U000e0039\U000e0061-\U000e007a]{2,6}\U000e007f"
+    f"|[0-9#*]\ufe0f\u20e3|{HINH}[\ufe0e\ufe0f]?(?:\u200d{HINH}\ufe0f?)*"
 )
-NOI_EMOJI = re.compile("(?<=[\u2600-\u27bf\ufe0f\U0001f000-\U0001faff])\u200d(?=[\u2600-\u27bf\U0001f000-\U0001faff])")
 
 
 class LoiDauVao(Exception):
@@ -38,6 +40,17 @@ class LoiDauVao(Exception):
 
 def sach(chu):
     return "".join(c if c.isprintable() else f"\\u{ord(c):04x}" for c in str(chu))
+
+
+def tim_ky_tu_an(chu):
+    """Trả {ký tự ẩn: vị trí đầu tiên}."""
+    if chu.isascii() and chu.isprintable():
+        return {}
+    chu = EMOJI.sub(lambda m: "x" * len(m[0]), chu)
+    an = {c for c in set(chu) - set("\t\n\r\f")
+          if unicodedata.category(c) in NHOM_AN or c in CHU_TRONG
+          or "\ufe00" <= c <= "\ufe0f" or "\U000e0000" <= c <= "\U000e0fff"}
+    return {c: chu.index(c) for c in sorted(an)}
 
 
 def la_lien_ket(tt):
@@ -58,29 +71,34 @@ def doc_tep(duong_dan):
 
 
 def duyet(goc):
-    """Trả ({đường dẫn posix: bytes}, [liên kết], [__pycache__]). Không đi theo liên kết bên trong gốc."""
-    tep, lien_ket, dem = {}, [], []
+    """Trả ({đường dẫn posix: bytes}, [(mã lỗi, chữ)], [__pycache__]). Không đi theo liên kết bên trong gốc."""
+    tep, loi, dem = {}, [], []
 
-    def di(thu_muc, tien_to):
+    def di(thu_muc, tien_to, trong_dem=False):
         with os.scandir(thu_muc) as cac_muc:
             for muc in cac_muc:
                 ten = tien_to + muc.name
                 tt = os.lstat(muc.path)
                 if la_lien_ket(tt):
-                    lien_ket.append(ten)
+                    loi.append(("lien-ket-tuong-trung", ten))
+                elif trong_dem:
+                    if not (stat.S_ISREG(tt.st_mode) and ten.endswith(".pyc")):
+                        loi.append(("bo-dem", f"{ten}: __pycache__ chỉ được chứa tệp .pyc"))
+                elif muc.name.lower() == ".git":
+                    if tien_to:  # .git ở ngay gốc là của kho, không thuộc skill nào
+                        loi.append(("git-trong-skill", ten))
                 elif stat.S_ISDIR(tt.st_mode):
                     if muc.name == "__pycache__":
                         dem.append(ten)
-                    elif muc.name != ".git":
-                        di(muc.path, ten + "/")
+                    di(muc.path, ten + "/", muc.name == "__pycache__")
                 else:
                     tep[ten] = doc_tep(muc.path)
 
     try:
         di(goc, "")
-    except OSError as loi:
-        raise LoiDauVao(f"Không đọc được {sach(loi.filename or goc)}") from loi
-    return tep, lien_ket, dem
+    except OSError as l:
+        raise LoiDauVao(f"Không đọc được {sach(l.filename or goc)}") from l
+    return tep, loi, dem
 
 
 def gom_skill(tep):
@@ -169,7 +187,10 @@ def kiem_lien_ket(ten_tep, chu, tep_skill):
     dich = re.findall(r"\]\(\s*(<[^>\n]*>|[^\s()]+)", chu) + re.findall(r"^ {0,3}\[[^\]\n]+\]:\s*(\S+)", chu, re.M)
     for d in dich:
         d = d.strip("<>")
-        if d.startswith("#") or re.match(r"(?:[a-z][a-z0-9+.-]+:|//)", d, re.I):
+        if d.startswith("#") or re.match(r"(?:https?://|mailto:)", d, re.I):
+            continue
+        if re.match(r"[a-z][a-z0-9+.-]+:", d, re.I):
+            yield "lien-ket", f"{ten_tep}: chỉ nhận http, https, mailto: {d}"
             continue
         d = unquote(d.split("#")[0].split("?")[0]).replace("\\", "/")
         that = posixpath.normpath(posixpath.join(posixpath.dirname(ten_tep), d))
@@ -181,6 +202,8 @@ def kiem_lien_ket(ten_tep, chu, tep_skill):
 
 def kiem_noi_dung(ten_skill, tep_skill):
     for ten, tho in sorted(tep_skill.items()):
+        if tim_ky_tu_an(ten):
+            yield "ky-tu-an", f"tên tệp {ten}"
         if posixpath.basename(ten) == "SKILL.md" and ten != "SKILL.md":
             yield "long-nhau", f"{ten}: skill nằm trong skill khác"
         try:
@@ -191,11 +214,9 @@ def kiem_noi_dung(ten_skill, tep_skill):
             if posixpath.splitext(ten)[1].lower() in DUOI_CHU:
                 yield "utf-8", f"{ten}: tệp chữ không phải UTF-8"
             continue
-        ma = {}
-        for m in KY_TU_AN.finditer(NOI_EMOJI.sub(" ", chu[1:] if chu[:1] == "\ufeff" else chu)):
-            ma.setdefault(f"U+{ord(m[0][0]):04X}", m.start())
-        for k in sorted(ma):
-            yield "ky-tu-an", f"{ten}: {k} ở dòng {chu.count(chr(10), 0, ma[k] + 1) + 1}"
+        chu_tran = chu.removeprefix("\ufeff")
+        for c, cho in tim_ky_tu_an(chu_tran).items():
+            yield "ky-tu-an", f"{ten}: U+{ord(c):04X} ở dòng {chu_tran.count(chr(10), 0, cho) + 1}"
         if ten == "SKILL.md":
             yield from kiem_frontmatter(ten_skill, chu)
         if ten.lower().endswith(".md"):
@@ -206,6 +227,15 @@ def ghi_chuan(skill):
     return json.dumps({"luoc_do": LUOC_DO, "skill": skill}, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
 
 
+def hang_dung(hang):
+    """Danh sách tệp phải đúng [đường dẫn, số byte, SHA-256], có SKILL.md, xếp tăng dần và không trùng."""
+    return (isinstance(hang, list) and bool(hang)
+            and all(isinstance(h, list) and [type(x) for x in h] == [str, int, str] and h[1] >= 0
+                    and re.fullmatch(r"[0-9a-f]{64}", h[2]) for h in hang)
+            and all(a[0] < b[0] for a, b in zip(hang, hang[1:]))
+            and any(h[0] == "SKILL.md" for h in hang))
+
+
 def doc_ban_ke(tep):
     """Chỉ nhận đúng dạng mà "lap" ghi ra; bản sửa tay hoặc có khóa trùng đều bị từ chối."""
     try:
@@ -213,6 +243,8 @@ def doc_ban_ke(tep):
         d = json.loads(chu)
         skill = d["skill"]
         for ten, k in skill.items():
+            if not hang_dung(k["tep"]):
+                raise ValueError(f"mục {sach(ten)} có danh sách tệp sai dạng, trùng hoặc sai thứ tự")
             if k.keys() != {"ma", "tep", "phieu"} or not k["phieu"].strip() or k["ma"] != ma_chung(k["tep"]):
                 raise ValueError(f"mục {sach(ten)} có mã không khớp danh sách tệp hoặc thiếu phiếu")
         if chu != ghi_chuan(skill):
@@ -250,11 +282,10 @@ def main(doi_so=None):
     if a.lenh == "lap" and not a.phieu.strip():
         p.error("lap cần --phieu")
     try:
-        tep, lien_ket, dem = duyet(a.goc)
+        tep, loi, dem = duyet(a.goc)
         cac_skill = gom_skill(tep)
         if any(a.ban_ke.resolve().is_relative_to((a.goc / s).resolve()) for s in cac_skill):
             raise LoiDauVao("Đặt bản kê ngoài thư mục skill.")
-        loi = [("lien-ket-tuong-trung", t) for t in lien_ket]
         loi += [("ten-tep", f"{t}: tên phải là SKILL.md viết hoa") for t in tep
                 if posixpath.basename(t).lower() == "skill.md" and posixpath.basename(t) != "SKILL.md"]
         for ten, tep_skill in cac_skill.items():

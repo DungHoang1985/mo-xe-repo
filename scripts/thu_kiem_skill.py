@@ -1,5 +1,7 @@
 """Phép thử kiểm toàn vẹn skill. Chạy: python -I scripts/thu_kiem_skill.py"""
 
+import hashlib
+import importlib.util
 import json
 import os
 import subprocess
@@ -7,6 +9,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 LENH = Path(__file__).resolve().with_name("kiem_skill.py")
 DAU = "---\nname: mau\ndescription: Làm việc mẫu.\n---\n"
@@ -41,6 +44,17 @@ class KiemSkill(unittest.TestCase):
         ma, ra = self.chay(lenh, *them)
         self.assertEqual(ma, ma_thoat, ra)
         self.assertIn(dau_hieu, ra)
+
+    def noi(self, cho):
+        """Junction trên Windows, symlink ở nơi khác, trỏ ra ngoài gốc skill."""
+        ngoai = self.goc.parent / "ngoai"
+        ngoai.mkdir(exist_ok=True)
+        dich = self.goc / cho
+        dich.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", str(dich), str(ngoai)], check=True, capture_output=True)
+        else:
+            dich.symlink_to(ngoai)
 
     def lap(self):
         self.dat("lap", "--phieu", "P-1")
@@ -140,14 +154,88 @@ class KiemSkill(unittest.TestCase):
         self.truot("lap", "--phieu", "P", dau_hieu="[ten-tep]")
 
     def test_lien_ket_tuong_trung(self):
-        ngoai = self.goc.parent / "ngoai"
-        ngoai.mkdir()
-        if os.name == "nt":
-            subprocess.run(["cmd", "/c", "mklink", "/J", str(self.goc / "mau" / "noi"), str(ngoai)],
-                           check=True, capture_output=True)
-        else:
-            (self.goc / "mau/noi").symlink_to(ngoai)
+        self.noi("mau/noi")
         self.truot("lap", "--phieu", "P", dau_hieu="[lien-ket-tuong-trung] mau/noi")
+
+    def test_ky_tu_an_moi_loai(self):
+        for ky_tu in "\ufe00\ufe0d\u206a\ufff9\u2800\u17b4\u2028\u2029\u180b\u0085\ufe0f\u200d\U000e0041":
+            with self.subTest(f"U+{ord(ky_tu):04X}"):
+                self.ghi("mau/SKILL.md", DAU + f"a{ky_tu}b\n")
+                self.truot("lap", "--phieu", "P", dau_hieu=f"SKILL.md: U+{ord(ky_tu):04X} ở dòng 5")
+
+    def test_chu_that_khong_bi_coi_la_an(self):
+        self.ghi("mau/SKILL.md", DAU + "❤️ ☎︎ 1️⃣ ⚠️ ©️ 👨‍👩‍👧 🏳️‍🌈 👩🏽‍💻 🧎🏽‍♂️‍➡️ 🏴\U000e0067\U000e0062\U000e0065\U000e006e\U000e0067\U000e007f\n"
+                 "Tie\u0302\u0301ng Vie\u0323\u0302t to\u0309 ho\u031b\u0323p, cách\u00a0liền, 漢字\u3000仮名\n")
+        self.ghi("mau/phu/tệp có dấu.md", "x")
+        self.lap()
+
+    def test_ten_tep_co_ky_tu_an(self):
+        self.ghi("mau/phu/a\u202etxt.py", "1")
+        self.truot("lap", "--phieu", "P", dau_hieu="[ky-tu-an] mau: tên tệp phu/a\\u202etxt.py")
+
+    def test_git_trong_skill(self):
+        self.ghi(".git/config", "x")
+        self.lap()
+        self.ghi("mau/phu/.git/x.py", "1")
+        self.truot("kiem", dau_hieu="[git-trong-skill] mau/phu/.git")
+
+    def test_bo_dem_chi_duoc_chua_pyc(self):
+        self.ghi("mau/__pycache__/a.pyc", b"\0")
+        self.lap()
+        self.ghi("mau/__pycache__/a.py", "1")
+        self.truot("kiem", dau_hieu="[bo-dem] mau/__pycache__/a.py")
+        (self.goc / "mau/__pycache__/a.py").unlink()
+        self.noi("mau/__pycache__/noi")
+        self.truot("kiem", dau_hieu="[lien-ket-tuong-trung] mau/__pycache__/noi")
+
+    def test_lien_ket_giao_thuc(self):
+        for dich, dau_hieu in (("file:///a/b.ini", "chỉ nhận http"), ("javascript:x", "chỉ nhận http"),
+                               ("vscode://file/a", "chỉ nhận http"), ("//may/chung/x.md", "trỏ ra ngoài"),
+                               ("\\\\may\\chung", "trỏ ra ngoài")):
+            with self.subTest(dich):
+                self.ghi("mau/SKILL.md", DAU + f"[x]({dich})\n")
+                self.truot("lap", "--phieu", "P", dau_hieu=dau_hieu)
+        self.ghi("mau/SKILL.md", DAU + "[a](https://example.com) [b](HTTP://example.com) [c](mailto:x) [d](#mau)\n")
+        self.lap()
+
+    def test_ban_ke_sai_hang(self):
+        self.lap()
+        goc = json.loads(self.ban_ke.read_text(encoding="utf-8"))
+        hang = goc["skill"]["mau"]["tep"]
+        ma = "0" * 64
+        for hong in (hang + [hang[-1]], hang + [[hang[-1][0], 1, ma]], hang[::-1], [["SKILL.md", 12]], ["abc"], [],
+                     [["SKILL.md", -1, ma]], [["SKILL.md", True, ma]], [["SKILL.md", 1, "x"]], {"a": 1}):
+            with self.subTest(str(hong)[:60]):
+                goi = json.dumps([goc["luoc_do"], hong], ensure_ascii=False, separators=(",", ":"))
+                goc["skill"]["mau"] |= {"tep": hong, "ma": hashlib.sha256(goi.encode()).hexdigest()}
+                self.ban_ke.write_bytes((json.dumps(goc, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode())
+                self.truot("kiem", dau_hieu="Bản kê hỏng", ma_thoat=2)
+
+    def test_ban_ke_trong_skill(self):
+        self.lap()
+        for cho in ("mau/ban-ke.json", "mau/phu/ban-ke.json"):
+            self.ban_ke = self.goc / cho
+            for lenh in (["lap", "--phieu", "P"], ["kiem"]):
+                self.truot(*lenh, dau_hieu="Đặt bản kê ngoài thư mục skill", ma_thoat=2)
+        self.ban_ke = self.goc / "ban-ke.json"
+        self.lap()
+
+    def test_tep_doi_khi_dang_doc(self):
+        spec = importlib.util.spec_from_file_location("kiem_skill", LENH)
+        mo_dun = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mo_dun)
+        tep = self.goc / "mau/scripts/chay.py"
+        doc_that = Path.read_bytes
+        self.assertEqual(mo_dun.doc_tep(tep), b"print(1)\n")
+
+        def doc_roi_doi(duong_dan):
+            du_lieu = doc_that(duong_dan)
+            tt = os.stat(duong_dan)
+            os.utime(duong_dan, ns=(tt.st_atime_ns, tt.st_mtime_ns + 10**9))  # cùng số byte, chỉ khác giờ sửa
+            return du_lieu
+
+        with mock.patch.object(Path, "read_bytes", doc_roi_doi), self.assertRaisesRegex(mo_dun.LoiDauVao, "đổi khi đang đọc"):
+            mo_dun.doc_tep(tep)
 
     def test_goc_sai(self):
         self.goc = self.goc / "mau"
