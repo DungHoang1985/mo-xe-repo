@@ -304,6 +304,55 @@ class CongGiayPhep(unittest.TestCase):
         self.truot({"a.js": f"{dem}x(); // xem /*\n/* đóng ngay */\n/*\n  {SPDX}AGPL-3.0-only\n*/\n"},
                    "[vàng] CHẶN", "dòng 38")
 
+    def khoi_sau(self, duoi, dong, ket="*/"):
+        """Khối chú thích thật mở ở cuối dòng 35, khai AGPL ở dòng 36, không có dấu đầu dòng."""
+        with self.subTest(duoi=duoi, dong=dong):
+            self.truot({f"a{duoi}": "x();\n" * 34 + f"{dong}\n  {SPDX}AGPL-3.0-only\n{ket}\n"}, "[vàng] CHẶN", "dòng 36")
+
+    def test_hai_gach_trong_regex(self):
+        for dong in (r"x = /https?:\/\//.test(u); /*", r"x = /[//]/; /*", r"x = /a \//; /*", r"x = /[; //]/.test(u); /*",
+                     r"""x = /"/.test(u); /* "a" """):
+            self.khoi_sau(".js", dong)
+
+    def test_hai_gach_trong_url_khong_nhay(self):
+        for dong in ("a { b: url(https://example.com/x.png); } /*", "a { b: url(//example.com/x.png) } /*",
+                     "a { b: url( //example.com/x.png ); /*", "  //example.com/x.png); /*"):
+            for duoi in (".scss", ".less"):
+                self.khoi_sau(duoi, dong)
+
+    def test_hai_gach_trong_chu_jsx(self):
+        for dong in ("<p>https://example.com</p> {/*", "<p>a // b</p> {/*", "  // b {/*", "  xem; // b {x(/*", "  // b</p><p /*",
+                     "<p>don't</p> {/* don't"):
+            for duoi in (".jsx", ".tsx", ".js"):
+                self.khoi_sau(duoi, dong, "*/}")
+
+    def test_hai_gach_trong_chuoi_nhieu_dong(self):
+        for duoi, dong in ((".js", "  // b`; /*"), (".go", "  https://example.com`; /*"), (".cs", '  // b"; /*'), (".php", "  // b'; /*")):
+            self.khoi_sau(duoi, dong)
+
+    def test_dong_khong_chac_da_dong_khoi_thi_khong_mo(self):
+        dem = "x();\n" * 34
+        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
+        self.qua({f"{i}.js": f"{dem}{dong}\n{mau}" for i, dong in enumerate((
+            "<p>https://example.com</p> {/* a */}", r"x = /\/\//; /* a */", "x(); // xem https://example.com", "x = a / b; // chia"))})
+
+    def test_phan_thua_sau_bieu_thuc(self):
+        for bt in ("MIT AGPL-3.0-only", "MIT ISC", "(MIT) AGPL-3.0-only", "MIT )"):
+            with self.subTest(bt=bt):
+                self.truot({"a.c": f"// {SPDX}{bt}\n"}, "[vàng] CHẶN")
+
+    def test_do_them_ap_vao_manifest(self):
+        khoa = json.dumps({"packages": {"node_modules/a": {"version": "1.0.0", "license": "AGPL-3.0-only"}}})
+        for ten, noi_dung in (("x/package.json", '{"license":"MIT AND AGPL-3.0-only"}'), ("package-lock.json", khoa),
+                              ("x/Cargo.toml", '[package]\nname="x"\nlicense="AGPL-3.0-only"\n')):
+            with self.subTest(ten):
+                self.truot({ten: noi_dung}, "[đỏ] CHẶN", chinh_sach={"do_them": ["agpl*"]})
+
+    def test_bieu_thuc_long_qua_sau(self):
+        bt = "(" * 5000 + "MIT" + ")" * 5000
+        self.truot({"a.c": f"// {SPDX}{bt}\n"}, "[vàng] CHẶN: a.c |")
+        self.truot({"a.c": f"// {SPDX}{bt} AGPL\n"}, "[đỏ] CHẶN: a.c |", chinh_sach={"do_them": ["agpl*"]})
+
     def test_giay_phep_chinh_ten_tac_gia(self):
         for ten in ("AUTHORS.txt", "NOTICE"):
             for manifest, khai in (("x/pyproject.toml", f'[project]\nname="x"\nlicense={{file="{ten}"}}\n'),

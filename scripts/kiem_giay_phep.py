@@ -109,13 +109,19 @@ TEN_GIAY_PHEP = re.compile(r"(?:(?:un)?licen[cs]es?|copying)(?:[-_. ].*)?|.*[-_.
 TEN_TAC_GIA = re.compile(r"(?:authors|contributors)(?:\..*)?", re.I)
 TEN_THONG_BAO = re.compile(r"(?:notice|third[-_ ]?party.*)(?:\..*)?", re.I)
 # Khối chú thích nhiều dòng theo loại tệp. Loại không có ở đây thì chỉ nhận chú thích có dấu ở đầu dòng.
-# Kèm phần bị bỏ qua khi tìm dấu mở: chuỗi đóng trên cùng dòng, và dòng chú thích "//" (CSS không có loại này).
+# Kèm phần bị bỏ qua khi tìm dấu mở: chuỗi đóng trên cùng dòng, và chú thích "//" (CSS không có loại này).
+# Hai phần đó chỉ được bỏ qua khi chắc chắn, xem con_mo_khoi().
 CHUOI = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
 KHOI_CHU_THICH = {
     ".ps1": ("<#", "#>", re.compile(r""""[^"]*"|'[^']*'|<#""")), ".css": ("/*", "*/", re.compile(CHUOI + r"|/\*")),
 } | dict.fromkeys(
     (".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
      ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/", re.compile(CHUOI + r"|//.*|/\*")))
+# Đứng trước "//" hay dấu nháy trên cùng dòng thì có thể đang ở trong regex hoặc chữ JSX.
+TRUOC_KHONG_CHAC = re.compile(r"[/<]")
+# Đứng giữa "//" và "/*" thì "//" có thể là chữ thường, và ký tự này đưa về lại mã: hết chuỗi nhiều dòng, hết url(...),
+# hết chữ JSX.
+VE_LAI_MA = re.compile(r"""["'`){<]""")
 DUOI_TAI_LIEU = {".md", ".rst", ".adoc", ".txt", ".html"}
 DAU_SPDX = re.compile(r"([\s/#*;<!%-]*)SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
 KHOA_CHUA_DOC = re.compile(
@@ -243,9 +249,14 @@ def xep_van_ban(tho):
 
 
 def con_mo_khoi(dong, dang_mo, khoi):
-    """Hết dòng này thì khối chú thích còn mở không. Dấu mở nằm trong chuỗi, như "src/**/*.js", không tính."""
+    """Hết dòng này thì khối chú thích còn mở không. Dấu mở nằm trong chuỗi, như "src/**/*.js", không tính.
+
+    Máy chỉ đọc từng dòng nên không phân biệt hết được chú thích "//" và chuỗi với regex, url(...) không nháy, chữ JSX.
+    Khi không chắc thì mọi dấu mở đều tính: thà chặn nhầm còn hơn để lọt một khai báo.
+    """
     mo, dong_khoi, mau = khoi
     vi_tri = 0
+    truoc = ""  # phần mã đã đi qua, không gồm chuỗi và chú thích
     while True:
         if dang_mo:
             het = dong.find(dong_khoi, vi_tri)
@@ -255,7 +266,12 @@ def con_mo_khoi(dong, dang_mo, khoi):
         m = mau.search(dong, vi_tri)
         if not m:
             return False
+        truoc += dong[vi_tri:m.start()]
         dang_mo, vi_tri = m[0] == mo, m.end()
+        cuoi = dong.rfind(mo)
+        if mo == "/*" and not dang_mo and cuoi >= m.start() and (
+                TRUOC_KHONG_CHAC.search(truoc) or (m[0].startswith("//") and VE_LAI_MA.search(dong, m.start(), cuoi))):
+            return dong.find(dong_khoi, cuoi + len(mo)) < 0
 
 
 def tim_spdx(duong_dan, van_ban):
@@ -331,7 +347,7 @@ def xep_bieu_thuc(bieu_thuc, do_them=()):
         mau = hoac()
         if vi_tri == len(the):
             return mau
-    except ValueError:
+    except (ValueError, RecursionError):  # lồng quá sâu cũng là không đọc được
         pass
     if CAM_AI.search(bo_dau_cau(bieu_thuc)) or any(trung_mau_do(m, do_them) for m in the if m not in ("(", ")")):
         return DO

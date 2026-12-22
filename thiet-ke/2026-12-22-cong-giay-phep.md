@@ -45,7 +45,7 @@ Script lấy danh sách từ chỉ mục git, nên `node_modules` bị bỏ qua 
 | Nguồn thông tin | Cách kiểm |
 |---|---|
 | Tệp LICENSE, COPYING, UNLICENSE, thư mục `LICENSES` | Bỏ tiêu đề và dòng bản quyền ở đầu tệp, bỏ dấu câu thông thường và số thứ tự, rồi so SHA-256 toàn văn. Nhận UTF-8. Nhận Windows-1252 khi các byte ngoài ASCII chỉ nằm ở dòng bản quyền |
-| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích, kể cả khối `/* */` không có dấu đầu dòng. Dấu mở nằm trong chuỗi như `"src/*.js"` không tính; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
+| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích, kể cả khối `/* */` không có dấu đầu dòng. Dấu mở nằm trong chuỗi như `"src/*.js"` hoặc sau `//` không tính, trừ khi dòng đó có thể là regex, `url(...)` không nháy, chữ JSX hay chuỗi nhiều dòng: không chắc thì coi là có mở khối; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
 | `package.json`, `pyproject.toml`, `Cargo.toml` | Đọc trường giấy phép. Tệp ở gốc hoặc gói `private` được phép bỏ trống. Tệp được khai làm giấy phép chính bị so toàn văn dù tên là gì, kể cả AUTHORS hay NOTICE. Mẫu `license-files` được bỏ qua tệp tác giả và thông báo |
 | `package-lock.json` | Đọc giấy phép npm ghi sẵn cho từng phụ thuộc |
 | Thư mục `vendor`, `third_party`, `external`… | Mỗi thành phần ngay bên dưới phải có tệp giấy phép riêng, kể cả khi lồng nhau |
