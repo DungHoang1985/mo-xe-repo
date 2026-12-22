@@ -141,7 +141,7 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 
 - **Ca đúng.** Skill có phụ lục, script, ảnh, emoji ghép, tệp PowerShell có BOM. Lập rồi kiểm phải đạt.
 - **Ca cố ý sai.** Sửa script mà giữ `SKILL.md`, thêm hoặc xóa tệp, thêm hoặc mất skill, sửa ngoài phiếu, sửa tay bản kê, bản kê sai hàng, bản kê đặt trong skill, tệp đổi khi đang đọc, ký tự ẩn đủ nhóm trong nội dung và tên tệp, tệp UTF-16, mười lỗi frontmatter, liên kết hỏng và giao thức lạ, `.git` và tệp lạ trong bộ đệm, junction trên Windows và symlink trên Linux, sai gốc. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
-- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Lần thử gần nhất vô hiệu 16 nhánh của script này, bắt đủ.
+- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Lần thử gần nhất vô hiệu 17 nhánh của script này, bắt đủ.
 - **Đo chặn nhầm.** Quét 405 skill thật đã cài trên một máy: ký tự ẩn chỉ bị báo ở một skill chuyên soát chữ Ả Rập, không emoji nào bị báo nhầm.
 - **Cách lùi.** Bỏ lệnh gọi khỏi script đồng bộ và hook, giữ bản kê để đối chiếu. Đồng bộ trở lại như cũ vì công cụ không sửa skill.
 - Tổng 3–5 giờ công. Phụ thuộc vào phiếu riêng của kho tri thức.

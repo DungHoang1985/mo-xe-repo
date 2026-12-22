@@ -45,7 +45,7 @@ Script lấy danh sách từ chỉ mục git, nên `node_modules` bị bỏ qua 
 | Nguồn thông tin | Cách kiểm |
 |---|---|
 | Tệp LICENSE, COPYING, UNLICENSE, thư mục `LICENSES` | Bỏ tiêu đề và dòng bản quyền ở đầu tệp, bỏ dấu câu thông thường và số thứ tự, rồi so SHA-256 toàn văn. Nhận UTF-8. Nhận Windows-1252 khi các byte ngoài ASCII chỉ nằm ở dòng bản quyền |
-| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích, kể cả khối `/* */` không có dấu đầu dòng; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
+| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích, kể cả khối `/* */` không có dấu đầu dòng. Dấu mở nằm trong chuỗi như `"src/*.js"` không tính; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
 | `package.json`, `pyproject.toml`, `Cargo.toml` | Đọc trường giấy phép. Tệp ở gốc hoặc gói `private` được phép bỏ trống. Tệp được khai làm giấy phép chính bị so toàn văn dù tên là gì, kể cả AUTHORS hay NOTICE. Mẫu `license-files` được bỏ qua tệp tác giả và thông báo |
 | `package-lock.json` | Đọc giấy phép npm ghi sẵn cho từng phụ thuộc |
 | Thư mục `vendor`, `third_party`, `external`… | Mỗi thành phần ngay bên dưới phải có tệp giấy phép riêng, kể cả khi lồng nhau |
@@ -68,9 +68,10 @@ Chỉ thấy tên “Anthropic” hay “OpenAI” thì chưa đủ để xếp 
 Dòng bản quyền là phần duy nhất được phép khác mẫu, nên cũng là chỗ dễ giấu điều khoản nhất. Máy không phân biệt chắc được tên riêng với mệnh đề viết hoa từng chữ. Vì vậy script tách các dòng này ra khỏi thân, rồi xử theo hai mức:
 
 - **Tự cho qua.** Năm, một tên ngắn tối đa bốn từ, hậu tố công ty, email hoặc địa chỉ web, có thể kèm “and contributors”. Thêm vài dòng nguyên văn rất phổ biến đã duyệt sẵn, như “Meta Platforms, Inc. and affiliates.” Tên hãng AI chỉ qua khi đúng tên pháp nhân. Mọi dòng tự cho qua đều được in ở mức `[lưu ý]`.
+- **Không bao giờ tự cho qua.** Dòng có tên giấy phép hạn chế trong bảng nhận dạng của script (AGPL, Commons Clause, CC-BY-NC, PolyForm…), có ký tự ẩn, hoặc có chữ không phân biệt hoa thường như chữ Hán, chữ Ả Rập. Ký tự ẩn được xét trên dòng gốc, trước khi tách năm và tên.
 - **Chờ người xem.** Mọi dạng khác, gồm danh sách nhiều người, ra vàng với nhãn `dòng-bản-quyền-lạ` và in nguyên dòng. Nhãn này tách khỏi `MIT-sửa-đổi`: nó cho biết thân giấy phép vẫn nguyên văn, chỉ cần đọc một dòng.
 
-Vân tay của dòng lạ tính trên phần sau năm. Duyệt một lần với `"duong_dan": "*"` thì dùng được cho mọi tệp và mọi năm của cùng chủ sở hữu. Đường dẫn `*` chỉ có tác dụng với nhãn này. Dòng bản quyền nằm sau phần đầu thuộc về thân nên làm lệch mã, trừ đúng một dòng trong phụ lục Apache.
+Vân tay của dòng lạ tính trên phần sau năm; chỉ năm ở đầu dòng được bỏ. Duyệt một lần với `"duong_dan": "*"` thì dùng được cho mọi tệp và mọi năm của cùng chủ sở hữu. Đường dẫn `*` chỉ có tác dụng với nhãn này. Dòng bản quyền nằm sau phần đầu thuộc về thân nên làm lệch mã, trừ đúng một dòng trong phụ lục Apache.
 
 Khi so toàn văn, chỉ dấu câu trong một danh sách ngắn được bỏ qua. Mọi ký tự khác, kể cả ký tự ẩn, đều làm lệch mã. Dòng báo nêu lý do: có ký tự ẩn, không đọc được bảng mã, hay lệch câu chữ.
 
@@ -111,7 +112,7 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 - **Phụ thuộc Python và khóa yarn, pnpm, Cargo, Go.** Các tệp này không ghi giấy phép. Cổng in `CHƯA KIỂM` chứ không báo đạt.
 - **Khai báo sai.** Gói ghi MIT trong manifest nhưng tệp giấy phép nói khác thì chỉ lộ ra nếu tệp đó nằm trong kho.
 - **Điều khoản nằm trong README hoặc trang web.** Cổng không đọc.
-- **Mệnh đề từ bốn từ trở xuống viết như một cái tên trong dòng bản quyền**, ví dụ “Cấm Bán Lại”. Một danh sách từ ngắn bắt được vài trường hợp nhưng không thể đủ. Người soát cần đọc các dòng `[lưu ý]` về bản quyền.
+- **Mệnh đề từ bốn từ trở xuống viết như một cái tên trong dòng bản quyền**, ví dụ “Cấm Bán Lại”. Tên giấy phép không có trong bảng nhận dạng, hoặc viết bằng chữ nhìn giống chữ Latin, cũng thuộc nhóm này. Một danh sách từ ngắn bắt được vài trường hợp nhưng không thể đủ. Người soát cần đọc các dòng `[lưu ý]` về bản quyền.
 - **Khai báo SPDX nằm giữa tài liệu.** Tài liệu hay trích ví dụ, nên chỉ 30 dòng đầu được tính.
 - **Cách diễn đạt loại trừ AI chưa biết.** Vẫn bị chặn ở vàng vì lệch nguyên văn, nhưng người duyệt có thể không nhận ra.
 - **PR tự sửa cổng.** Workflow `pull_request` chạy bản nằm trong PR. Sửa script, chính sách hoặc workflow phải được người khác soát.
@@ -137,7 +138,7 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 
 - **Ca đúng.** MIT nguyên văn, kể cả tiêu đề Markdown, xuống dòng kiểu Windows, chữ © mã Windows-1252, các dạng bản quyền phổ biến, tên có dấu và bản quyền của một hãng AI. Tài liệu và chuỗi trong mã chỉ nhắc tới SPDX. Trên Ubuntu thử thêm văn bản Apache-2.0 có sẵn của hệ điều hành.
 - **Ca cố ý sai.** MIT thêm một câu, điều khoản giấu trong dòng bản quyền bằng tiếng Anh và tiếng Việt, ngoại lệ `*` dùng sai nhãn, ký tự ẩn, bảng mã hỏng, tệp điều khoản tên lạ, thư mục nhúng lồng nhau, symlink, submodule, giấy phép loại trừ AI, SPDX hỏng, thư mục nhúng thiếu giấy phép, khóa npm có GPL hoặc bỏ trống, ngoại lệ hết hạn, ngoại lệ sai vân tay, ngoại lệ cho mục đỏ, kho rỗng. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
-- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Lần thử gần nhất vô hiệu 36 nhánh của script này, bắt đủ.
+- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Lần thử gần nhất vô hiệu 47 nhánh của script này, bắt đủ.
 - **Cách lùi.** Gỡ bước CI. Script không ghi gì vào kho nên không cần dọn. Sau khi lùi, quay về ghi nguồn bằng tay.
 - Phụ thuộc: áp vào từng dự án qua phiếu riêng, sau khi thiết kế này được duyệt.
 

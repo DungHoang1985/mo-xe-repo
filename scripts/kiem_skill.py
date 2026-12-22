@@ -29,7 +29,7 @@ CHU_TRONG = set("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\u180f\u2800\u3
 # Trong emoji, ký tự chọn kiểu, ký tự nối và thẻ cờ vùng là dùng bình thường.
 HINH = "[\u00a9\u00ae\u203c\u2049\u2122\u2139\u2190-\u27ff\u2900-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff]"
 # Chỉ các hình này đứng quanh ký tự nối trong chuỗi emoji chuẩn.
-HINH_NOI = "[\u2194\u2195\u2620\u2640\u2642\u2695\u2696\u26a7\u26d3\u26f9\u2708\u2764\u27a1\u2b1b\U0001f000-\U0001faff]"
+HINH_NOI = "[\u2194\u2195\u2620\u2640\u2642\u2695\u2696\u26a7\u26d3\u26f9\u2708\u2744\u2764\u27a1\u2b1b\U0001f000-\U0001faff]"
 CO_VUNG = "|".join("".join(chr(0xE0000 + ord(c)) for c in ma) for ma in ("gbeng", "gbsct", "gbwls"))
 EMOJI = re.compile(
     f"\U0001f3f4(?:{CO_VUNG})\U000e007f|[0-9#*][\ufe0e\ufe0f]\u20e3"

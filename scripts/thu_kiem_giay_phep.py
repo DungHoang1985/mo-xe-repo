@@ -170,6 +170,37 @@ class CongGiayPhep(unittest.TestCase):
                 self.assertNotIn("sửa-đổi", ra)
         self.truot(self.ban_quyen("Copyright (c) 2026 Acme. Anthropic and OpenAI are barred."), "[đỏ] CHẶN")
 
+    def test_dong_ban_quyen_mang_ten_giay_phep(self):
+        for chu in ("Commons Clause", "Acme Commons Clause", "Acme CommonsClause", "AGPL-3.0", "Acme AGPLv3", "GPL2",
+                    "Acme (LGPL)", "CC-BY-NC", "CC BY-NC-SA", "CC-BY-SA", "PolyForm", "SSPL", "Acme and BUSL contributors",
+                    "Acme Attribution ShareAlike"):
+            with self.subTest(chu):
+                self.truot(self.ban_quyen(f"Copyright (c) 2026 {chu}"), "[vàng] CHẶN: LICENSE | dòng-bản-quyền-lạ")
+        # Chỉ xét trọn từ: tên riêng chứa các chữ đó vẫn qua.
+        self.qua(self.ban_quyen("Copyright (c) 2026 Magpler Commons", "Copyright (c) 2026 Nagpl Labs", "Copyright (c) 2026 Elasticsearch B.V.",
+                                "Copyright (c) 2026 Impling Clause", "Copyright (c) 2026 Polyformat, Inc."))
+
+    def test_dong_ban_quyen_co_ky_tu_an(self):
+        # Gộp vào một kho cho nhanh: mọi tệp đều phải bị chặn.
+        tep = {}
+        for c in "\u2028\u2029\x0b\x1c\x85\u200b\u3000\f":
+            for dong in (f"Copyright{c} (c) 2026 Acme", f"Copyright (c){c}2026 Acme", f"Copyright (c) 2026{c}Acme",
+                         f"Copyright (c) 2026 {c}Acme", f"Copyright (c) 2026,{c}2027 Acme",
+                         f"Copyright (c) 2026 Acme.{c}All rights reserved.", f"Copyright (c) 2026 Acme{c}<a@example.com>",
+                         f"Copyright (c) 2026 Acme <a@example.com>{c}", f"Copyright (c) 2026 Acme https://example.com/{c}x"):
+                tep[f"x{len(tep)}/LICENSE"] = self.ban_quyen(dong)["LICENSE"]
+        self.truot(tep, f"chặn {len(tep)}.")
+        # Dấu cách, tab và dấu cách không ngắt dòng thì người đọc nhìn thấy như nhau.
+        self.qua(self.ban_quyen("Copyright\t(c)  2026,\t2027\tAcme.  All rights reserved.",
+                                "Copyright\u00a0(c)\u00a02026\u00a0Acme\u00a0Labs"))
+
+    def test_dong_ban_quyen_chu_khong_hoa_thuong(self):
+        for chu in ("Acme and 禁止商用 contributors", "A禁止商用", "Acme (禁止商用)", "ممنوع", "Acme and ممنوع authors"):
+            with self.subTest(chu):
+                self.truot(self.ban_quyen(f"Copyright (c) 2026 {chu}"), "[vàng] CHẶN: LICENSE | dòng-bản-quyền-lạ")
+        self.qua(self.ban_quyen("Copyright (c) 2026 Acme and Đồng contributors", "Copyright (c) 2026 Acme and urllib3 contributors",
+                                "Copyright (c) 2026 Дмитрий Иванов"))
+
     def test_loai_tru_ai_khong_bat_nham_hang_ai(self):
         # Thân có chữ "except", dòng bản quyền có tên hãng: không phải loại trừ AI.
         self.truot({"LICENSE": "Copyright 2025 Anthropic and Friends\n\nAll terms apply except as required by law.\n"},
@@ -185,6 +216,12 @@ class CongGiayPhep(unittest.TestCase):
         self.qua(tep, {"ngoai_le": [nl]})
         self.truot(tep, "ngoại lệ hết hạn", chinh_sach={"ngoai_le": [nl | {"het_han": "2020-01-01"}]})
         self.truot(self.ban_quyen(dong + ", Resale Void"), "chặn 1.", chinh_sach={"ngoai_le": [nl]})
+        # Năm chỉ được bỏ ở đầu. Năm nằm giữa tên, hay ký tự ẩn sau năm, thì vân tay phải khác.
+        self.qua(self.ban_quyen(dong.replace("2020", "2019, 2021-present")), {"ngoai_le": [nl]})
+        for sai in (dong.replace("2020 ", "").replace("Ba", "2020 to present Ba"), dong.replace("2020 ", "2020\u2028"),
+                    dong.replace("2020 ", "2020 \u200b"), dong.replace("2020 ", "2020 pay 2026 ")):
+            with self.subTest(ascii(sai)):
+                self.truot(self.ban_quyen(sai), "chặn 1.", chinh_sach={"ngoai_le": [nl]})
         self.truot({"LICENSE": tep["LICENSE"] + "Pay.\n"}, "MIT-sửa-đổi", chinh_sach={"ngoai_le": [nl]})
         self.truot(tep, "Chính sách", chinh_sach={"ngoai_le": [nl | {"giay_phep": "MIT-sửa-đổi"}]}, ma_thoat=2)
 
@@ -232,6 +269,20 @@ class CongGiayPhep(unittest.TestCase):
         self.qua({"a.js": f"{dem}/* x */\nconst mau = `\n  {SPDX}AGPL-3.0-only\n`\n",
                   "b.css": f"{dem}/*\n  {SPDX}MIT\n*/\n",
                   "c.py": f'{dem}MAU = "src/**/*.py"\nX = """\n{SPDX}AGPL-3.0-only\n"""\n'})
+
+    def test_mo_chu_thich_trong_chuoi(self):
+        dem = "x();\n" * 34
+        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
+        self.qua({f"{i}.js": f"{dem}{dong}\n{mau}" for i, dong in enumerate((
+            'const g = "src/**/*.js";', "const g = 'src/*.js';", "const g = `src/**/*.js`;", "// xem src/**/*.js", "// xem src/*.js",
+            'const g = "a\\"/*";', 'x(); /* a */ const g = "src/*.js";', "/* a\n b */ const g = 'src/*.js';"))}
+            | {"a.ps1": f'{dem}$g = "<#"\n{SPDX}AGPL-3.0-only\n'})
+        khoi = f"\n  {SPDX}AGPL-3.0-only\n*/\n"
+        for dong in ('const g = "src/**/*.js"; /*', "x(); /* don't", 'x("/*"); /* "a"', "don't(); /*", "/* a */ x(); /*"):
+            with self.subTest(dong):
+                self.truot({"a.js": dem + dong + khoi}, "[vàng] CHẶN", "dòng 36")
+        self.truot({"a.css": f"{dem}// /*{khoi}"}, "[vàng] CHẶN")
+        self.truot({"a.ps1": f'{dem}$g = "C:\\"; <# "\n{SPDX}AGPL-3.0-only\n#>\n'}, "[vàng] CHẶN")
 
     def test_giay_phep_chinh_ten_tac_gia(self):
         for ten in ("AUTHORS.txt", "NOTICE"):

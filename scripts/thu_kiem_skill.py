@@ -171,12 +171,12 @@ class KiemSkill(unittest.TestCase):
 
     def test_emoji_gia(self):
         the = "".join(chr(0xE0000 + ord(c)) for c in "secret") + "\U000e007f"
-        for chu, ma in (("\U0001f3f4" + the, "U+E0063"), ("©\u200d©\u200d©", "U+200D"), ("1\ufe0e", "U+FE0E")):
+        for chu, ma in (("\U0001f3f4" + the, "U+E0063"), ("©\u200d©\u200d©", "U+200D"), ("🐻\u200d❅", "U+200D"), ("1\ufe0e", "U+FE0E")):
             with self.subTest(ma):
                 self.ghi("mau/SKILL.md", DAU + chu + "\n")
                 self.truot("lap", "--phieu", "P", dau_hieu=f"[ky-tu-an] mau: SKILL.md: {ma} ở dòng 5")
         co = " ".join("\U0001f3f4" + "".join(chr(0xE0000 + ord(c)) for c in v) + "\U000e007f" for v in ("gbeng", "gbsct", "gbwls"))
-        noi = " ".join(("🏃🏽\u200d♀️\u200d➡️", "🐦\u200d🔥", "🐦\u200d⬛", "🏳️\u200d⚧️", "❤️\u200d🩹", "⛓️\u200d💥", "👩\u200d⚕️", "🙂\u200d↔️"))
+        noi = " ".join(("🏃🏽\u200d♀️\u200d➡️", "🐦\u200d🔥", "🐦\u200d⬛", "🏳️\u200d⚧️", "❤️\u200d🩹", "⛓️\u200d💥", "👩\u200d⚕️", "🐻\u200d❄️", "🙂\u200d↔️"))
         self.ghi("mau/SKILL.md", DAU + f"{co} {noi} 1\ufe0e\u20e3 ©\ufe0e ✈\ufe0e 🇻🇳\n")
         self.lap()
 
