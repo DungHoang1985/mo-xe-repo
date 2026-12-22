@@ -274,8 +274,12 @@ def tim_spdx(duong_dan, van_ban):
             trong_chu_thich = con_mo_khoi(dong, trong_chu_thich, khoi)
 
 
-def xep_bieu_thuc(bieu_thuc):
-    """SPDX: OR lấy vế tốt nhất, AND lấy vế xấu nhất. Không đọc được thì vàng."""
+def trung_mau_do(ma, do_them):
+    return any(fnmatch.fnmatchcase(ma.upper(), mau.upper()) for mau in do_them)
+
+
+def xep_bieu_thuc(bieu_thuc, do_them=()):
+    """Xét chính sách ở từng vế SPDX. OR lấy vế tốt nhất, AND lấy vế xấu nhất."""
     the = re.findall(r"\(|\)|[^\s()]+", bieu_thuc)
     vi_tri = 0
 
@@ -302,7 +306,8 @@ def xep_bieu_thuc(bieu_thuc):
             if ngoai_le in (None, "(", ")", "AND", "OR", "WITH"):
                 raise ValueError
             vi_tri += 1
-        if CAM_AI.search(bo_dau_cau(f"{ma} {ngoai_le}")):
+        if (CAM_AI.search(bo_dau_cau(f"{ma} {ngoai_le}")) or trung_mau_do(ma, do_them)
+                or (ngoai_le is not None and trung_mau_do(ngoai_le, do_them))):
             return DO
         return XANH if ma in MA_XANH and (ngoai_le is None or ngoai_le in NGOAI_LE_SPDX) else VANG
 
@@ -328,7 +333,9 @@ def xep_bieu_thuc(bieu_thuc):
             return mau
     except ValueError:
         pass
-    return DO if CAM_AI.search(bo_dau_cau(bieu_thuc)) else VANG
+    if CAM_AI.search(bo_dau_cau(bieu_thuc)) or any(trung_mau_do(m, do_them) for m in the if m not in ("(", ")")):
+        return DO
+    return VANG
 
 
 def doc_chinh_sach(tep):
@@ -435,12 +442,17 @@ def quet(goc, chinh_sach):
     """Trả (danh sách mục, danh sách lưu ý). Mục = (màu, đường dẫn, giấy phép, vân tay, lý do)."""
     tep = liet_ke(goc)
     muc, luu_y, tu_qua = [], [], {}
+    do_them = chinh_sach["do_them"]
 
     def them(mau, duong_dan, giay_phep, van_tay, ly_do=""):
         ma = re.findall(r"[^\s()]+", giay_phep)
-        if any(fnmatch.fnmatchcase(m.upper(), mau_do.upper()) for m in ma for mau_do in chinh_sach["do_them"]):
+        if any(trung_mau_do(m, do_them) for m in ma):
             mau = DO
         muc.append((mau, duong_dan, giay_phep, van_tay, ly_do))
+
+    def them_bieu_thuc(duong_dan, bieu_thuc, van_tay, ly_do=""):
+        mau = xep_bieu_thuc(bieu_thuc, do_them)
+        muc.append((mau, duong_dan, bieu_thuc, van_tay, ly_do))
 
     def them_van_ban(duong_dan, tho):
         mau, giay_phep, ly_do, ban_quyen = xep_van_ban(tho)
@@ -480,10 +492,13 @@ def quet(goc, chinh_sach):
         if b"spdx-license-" in tho.lower():
             for so, bieu_thuc in tim_spdx(duong_dan, van_ban):
                 co_spdx.add(duong_dan)
-                them(xep_bieu_thuc(bieu_thuc), duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
+                them_bieu_thuc(duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
         try:
             for noi, gp, goc_van_tay in doc_manifest(duong_dan, van_ban):
-                them(VANG if gp is None else xep_bieu_thuc(gp), noi, gp or "không-khai-giấy-phép", bam(goc_van_tay))
+                if not gp:
+                    them(VANG, noi, "không-khai-giấy-phép", bam(goc_van_tay))
+                else:
+                    them_bieu_thuc(noi, gp, bam(goc_van_tay))
             for tro, chinh in tep_duoc_tro(duong_dan, van_ban):
                 co = [d for d in tep if tep[d][0].startswith("100") and (d == tro if chinh else fnmatch.fnmatchcase(d, tro))]
                 for d in co:

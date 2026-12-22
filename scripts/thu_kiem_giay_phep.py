@@ -93,6 +93,16 @@ class CongGiayPhep(unittest.TestCase):
         for bt in ("AGPL-3.0-only", "MIT AND AGPL-3.0-only", "MIT AND (ISC OR", "LicenseRef-MIT", "MIT OR"):
             self.truot({"a.c": f"/* {SPDX}{bt} */\n"}, "[vàng] CHẶN")
 
+    def test_do_them_ap_vao_tung_ve_bieu_thuc(self):
+        cs = {"do_them": ["agpl*"]}
+        self.qua({"a.c": f"// {SPDX}MIT OR AGPL-3.0-only\n",
+                  "package.json": '{"license":"AGPL OR (MIT AND ISC)"}'}, cs)
+        for bt in ("AGPL-3.0-only", "MIT AND AGPL", "(MIT OR ISC) AND AGPL",
+                   "MIT OR AGPL AND", "Apache-2.0 WITH LLVM-exception"):
+            with self.subTest(bt=bt):
+                self.truot({"a.c": f"// {SPDX}{bt}\n"}, "[đỏ] CHẶN",
+                           chinh_sach={"do_them": ["agpl*", "llvm-*"]})
+
     def test_nhung_thieu_giay_phep(self):
         self.truot({"vendor/a/a.js": "1"}, "nhúng-thiếu-giấy-phép")
         self.truot({"third_party/le.js": "1"}, "nhúng-thiếu-giấy-phép")
