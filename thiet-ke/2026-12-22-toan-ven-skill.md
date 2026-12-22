@@ -116,6 +116,7 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 - **Nội dung tệp `.pyc` trong `__pycache__`.** Không băm vì Python tự sinh ra khi chạy skill. Script in lưu ý để người dùng xóa, và chặn mọi thứ khác nằm ở đó.
 - **Tệp ngoài thư mục skill** mà skill gọi tới, và nội dung tải từ mạng lúc chạy.
 - **Biến trong liên kết.** `${CLAUDE_SKILL_DIR}/tệp.md` bị báo là liên kết hỏng vì script không thay biến.
+- **Đường dẫn trong câu lệnh**, kể cả đường bắt đầu bằng `${CLAUDE_SKILL_DIR}`. Muốn xét đúng thì phải hiểu shell. Đã thử hai hướng ở [PR #7](https://github.com/DungHoang1985/mo-xe-repo/pull/7) rồi bỏ, vì cả hai đều để lọt đường ra ngoài skill. Người duyệt skill phải đọc câu lệnh.
 - **Skill có chữ Ả Rập hoặc Ba Tư.** Ký tự định hướng và ký tự nối dùng hợp lệ ở đó vẫn bị báo là ẩn.
 - **YAML đầy đủ.** Script chỉ hiểu phần `name`, `description` và khóa cấp một. Chưa đối chiếu với bộ đọc thật của Claude Code.
 - **Ký tự trông giống nhau**, như chữ a Latin và Kirin.

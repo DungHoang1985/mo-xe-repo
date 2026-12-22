@@ -108,16 +108,8 @@ DUOI_MA = {".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".yml", ".yaml", ".toml
 TEN_GIAY_PHEP = re.compile(r"(?:(?:un)?licen[cs]es?|copying)(?:[-_. ].*)?|.*[-_. ]licen[cs]e", re.I)
 TEN_TAC_GIA = re.compile(r"(?:authors|contributors)(?:\..*)?", re.I)
 TEN_THONG_BAO = re.compile(r"(?:notice|third[-_ ]?party.*)(?:\..*)?", re.I)
-# Khối chú thích nhiều dòng theo loại tệp. Loại không có ở đây thì chỉ nhận chú thích có dấu ở đầu dòng.
-# Kèm phần bị bỏ qua khi tìm dấu mở: chuỗi đóng trên cùng dòng, và dòng chú thích "//" (CSS không có loại này).
-CHUOI = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
-KHOI_CHU_THICH = {
-    ".ps1": ("<#", "#>", re.compile(r""""[^"]*"|'[^']*'|<#""")), ".css": ("/*", "*/", re.compile(CHUOI + r"|/\*")),
-} | dict.fromkeys(
-    (".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
-     ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/", re.compile(r"^\s*//.*|" + CHUOI + r"|/\*")))
 DUOI_TAI_LIEU = {".md", ".rst", ".adoc", ".txt", ".html"}
-DAU_SPDX = re.compile(r"([\s/#*;<!%-]*)SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
+DAU_SPDX = re.compile(r"[\s/#*;<!%-]*SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
 KHOA_CHUA_DOC = re.compile(
     r"requirements.*\.txt|poetry\.lock|uv\.lock|pipfile\.lock|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|go\.sum", re.I)
 THU_MUC_NHUNG = ["vendor", "vendors", "third_party", "third-party", "external"]
@@ -242,40 +234,27 @@ def xep_van_ban(tho):
         "có ký tự ẩn" if co_ky_tu_an(van_ban) else "không khớp nguyên văn mẫu đã biết"), []
 
 
-def con_mo_khoi(dong, dang_mo, khoi):
-    """Hết dòng này thì khối chú thích còn mở không. Dấu mở nằm trong chuỗi, như "src/**/*.js", không tính."""
-    mo, dong_khoi, mau = khoi
-    vi_tri = 0
-    while True:
-        if dang_mo:
-            het = dong.find(dong_khoi, vi_tri)
-            if het < 0:
-                return True
-            dang_mo, vi_tri = False, het + len(dong_khoi)
-        m = mau.search(dong, vi_tri)
-        if not m:
-            return False
-        dang_mo, vi_tri = m[0] == mo, m.end()
-
-
 def tim_spdx(duong_dan, van_ban):
-    """Sinh (số dòng, biểu thức). Tài liệu và chuỗi trong mã chỉ nhắc tới SPDX thì không phải khai báo."""
-    duoi = PurePosixPath(duong_dan).suffix.lower()
-    tai_lieu = duoi in DUOI_TAI_LIEU
-    khoi = KHOI_CHU_THICH.get(duoi)
-    trong_khoi = trong_chu_thich = False
+    """Sinh (số dòng, biểu thức) của mọi dòng chỉ gồm khai báo SPDX, dù nằm trong chú thích hay trong chuỗi.
+
+    Không đoán ranh giới chú thích: đoán sai là để lọt. Riêng tài liệu hay trích ví dụ nên chỉ xét 30 dòng đầu, ngoài khối mã.
+    """
+    tai_lieu = PurePosixPath(duong_dan).suffix.lower() in DUOI_TAI_LIEU
+    trong_khoi = False
     for so, dong in enumerate(van_ban.split("\n"), 1):
         if tai_lieu and dong.lstrip().startswith(("```", "~~~")):
             trong_khoi = not trong_khoi
         m = DAU_SPDX.fullmatch(dong)
-        if m and not trong_khoi and (so <= 30 or trong_chu_thich or (m[1].strip() and not tai_lieu)):
-            yield so, m[2]
-        if khoi and (khoi[0] in dong or trong_chu_thich):
-            trong_chu_thich = con_mo_khoi(dong, trong_chu_thich, khoi)
+        if m and not (tai_lieu and (trong_khoi or so > 30)):
+            yield so, m[1]
 
 
-def xep_bieu_thuc(bieu_thuc):
-    """SPDX: OR lấy vế tốt nhất, AND lấy vế xấu nhất. Không đọc được thì vàng."""
+def trung_mau_do(ma, do_them):
+    return any(fnmatch.fnmatchcase(ma.upper(), mau.upper()) for mau in do_them)
+
+
+def xep_bieu_thuc(bieu_thuc, do_them=()):
+    """Xét chính sách ở từng vế SPDX. OR lấy vế tốt nhất, AND lấy vế xấu nhất."""
     the = re.findall(r"\(|\)|[^\s()]+", bieu_thuc)
     vi_tri = 0
 
@@ -302,7 +281,8 @@ def xep_bieu_thuc(bieu_thuc):
             if ngoai_le in (None, "(", ")", "AND", "OR", "WITH"):
                 raise ValueError
             vi_tri += 1
-        if CAM_AI.search(bo_dau_cau(f"{ma} {ngoai_le}")):
+        if (CAM_AI.search(bo_dau_cau(f"{ma} {ngoai_le}")) or trung_mau_do(ma, do_them)
+                or (ngoai_le is not None and trung_mau_do(ngoai_le, do_them))):
             return DO
         return XANH if ma in MA_XANH and (ngoai_le is None or ngoai_le in NGOAI_LE_SPDX) else VANG
 
@@ -326,9 +306,11 @@ def xep_bieu_thuc(bieu_thuc):
         mau = hoac()
         if vi_tri == len(the):
             return mau
-    except ValueError:
+    except (ValueError, RecursionError):  # lồng quá sâu cũng là không đọc được
         pass
-    return DO if CAM_AI.search(bo_dau_cau(bieu_thuc)) else VANG
+    if CAM_AI.search(bo_dau_cau(bieu_thuc)) or any(trung_mau_do(m, do_them) for m in the):
+        return DO
+    return VANG
 
 
 def doc_chinh_sach(tep):
@@ -435,12 +417,17 @@ def quet(goc, chinh_sach):
     """Trả (danh sách mục, danh sách lưu ý). Mục = (màu, đường dẫn, giấy phép, vân tay, lý do)."""
     tep = liet_ke(goc)
     muc, luu_y, tu_qua = [], [], {}
+    do_them = chinh_sach["do_them"]
 
     def them(mau, duong_dan, giay_phep, van_tay, ly_do=""):
         ma = re.findall(r"[^\s()]+", giay_phep)
-        if any(fnmatch.fnmatchcase(m.upper(), mau_do.upper()) for m in ma for mau_do in chinh_sach["do_them"]):
+        if any(trung_mau_do(m, do_them) for m in ma):
             mau = DO
         muc.append((mau, duong_dan, giay_phep, van_tay, ly_do))
+
+    def them_bieu_thuc(duong_dan, bieu_thuc, van_tay, ly_do=""):
+        mau = xep_bieu_thuc(bieu_thuc, do_them)
+        muc.append((mau, duong_dan, bieu_thuc, van_tay, ly_do))
 
     def them_van_ban(duong_dan, tho):
         mau, giay_phep, ly_do, ban_quyen = xep_van_ban(tho)
@@ -479,11 +466,16 @@ def quet(goc, chinh_sach):
                 them(VANG, duong_dan, khac, bam(tho), "tệp thông báo có nhắc giấy phép này")
         if b"spdx-license-" in tho.lower():
             for so, bieu_thuc in tim_spdx(duong_dan, van_ban):
-                co_spdx.add(duong_dan)
-                them(xep_bieu_thuc(bieu_thuc), duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
+                # Chuỗi nằm sâu trong mã không được chứng nhận thay giấy phép cho tệp nhúng. CR đơn làm sai số dòng nên không nhận.
+                if so <= 30 and "\r" not in van_ban.replace("\r\n", "\n"):
+                    co_spdx.add(duong_dan)
+                them_bieu_thuc(duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
         try:
             for noi, gp, goc_van_tay in doc_manifest(duong_dan, van_ban):
-                them(VANG if gp is None else xep_bieu_thuc(gp), noi, gp or "không-khai-giấy-phép", bam(goc_van_tay))
+                if not gp:
+                    them(VANG, noi, "không-khai-giấy-phép", bam(goc_van_tay))
+                else:
+                    them_bieu_thuc(noi, gp, bam(goc_van_tay))
             for tro, chinh in tep_duoc_tro(duong_dan, van_ban):
                 co = [d for d in tep if tep[d][0].startswith("100") and (d == tro if chinh else fnmatch.fnmatchcase(d, tro))]
                 for d in co:
