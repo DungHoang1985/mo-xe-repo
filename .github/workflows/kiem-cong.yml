@@ -30,3 +30,5 @@ jobs:
           persist-credentials: false
       - name: Phép thử, gồm các ca cố ý sai
         run: python -I scripts/thu_kiem_skill.py -v
+      - name: Phép thử lưới lọc PR, gồm các ca cố ý sai
+        run: python -I scripts/thu_kiem_pr.py -v
