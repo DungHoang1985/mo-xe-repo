@@ -81,7 +81,7 @@ python -I scripts/kiem_skill.py lap  <gốc-skill> --ban-ke <tệp.json> --phieu
 |---|---|
 | `ban-ke` | Tệp thêm, mất, sửa; skill mới hoặc biến mất |
 | `ngoai-phieu` | Khi `lap`: skill đổi mà không được nêu, hoặc được nêu mà không đổi |
-| `ky-tu-an` | Ký tự ẩn trong mọi tệp chữ và trong tên tệp. Xét theo phân loại Unicode chứ không theo danh sách mã; emoji ghép đúng cách và chữ Việt tổ hợp vẫn qua |
+| `ky-tu-an` | Ký tự ẩn trong mọi tệp chữ và trong tên tệp. Xét theo phân loại Unicode chứ không theo danh sách mã; emoji ghép đúng cách, ba cờ vùng chuẩn và chữ Việt tổ hợp vẫn qua |
 | `utf-8` | Tệp chữ không phải UTF-8 |
 | `frontmatter` | Thiếu dấu mở hoặc đóng, thiếu hay trùng khóa, `name` khác tên thư mục, quá 64 và 1.024 ký tự ([specification.mdx:59–94](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx#L59-L94)), dấu hai chấm không đặt trong nháy |
 | `lien-ket` | Liên kết Markdown tới tệp không có, sai hoa thường, hoặc ra ngoài skill. Giao thức chỉ nhận http, https, mailto |
@@ -141,7 +141,7 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 
 - **Ca đúng.** Skill có phụ lục, script, ảnh, emoji ghép, tệp PowerShell có BOM. Lập rồi kiểm phải đạt.
 - **Ca cố ý sai.** Sửa script mà giữ `SKILL.md`, thêm hoặc xóa tệp, thêm hoặc mất skill, sửa ngoài phiếu, sửa tay bản kê, bản kê sai hàng, bản kê đặt trong skill, tệp đổi khi đang đọc, ký tự ẩn đủ nhóm trong nội dung và tên tệp, tệp UTF-16, mười lỗi frontmatter, liên kết hỏng và giao thức lạ, `.git` và tệp lạ trong bộ đệm, junction trên Windows và symlink trên Linux, sai gốc. Mỗi ca kiểm cả mã thoát lẫn dòng báo.
-- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Đợt sửa sau kiểm mù thử 13 nhánh của script này, bắt đủ.
+- **Kiểm chính phép thử.** Vô hiệu lần lượt từng nhánh trong bản sao tạm của script, mỗi lần bộ thử đều phải trượt. Lần thử gần nhất vô hiệu 16 nhánh của script này, bắt đủ.
 - **Đo chặn nhầm.** Quét 405 skill thật đã cài trên một máy: ký tự ẩn chỉ bị báo ở một skill chuyên soát chữ Ả Rập, không emoji nào bị báo nhầm.
 - **Cách lùi.** Bỏ lệnh gọi khỏi script đồng bộ và hook, giữ bản kê để đối chiếu. Đồng bộ trở lại như cũ vì công cụ không sửa skill.
 - Tổng 3–5 giờ công. Phụ thuộc vào phiếu riêng của kho tri thức.

@@ -62,22 +62,35 @@ CAM_AI = re.compile(r"\b(?:mitnc|no (?:claude|anthropic|openai|ai|llm)|excluded 
 NHA_AI = re.compile(r"\b(?:anthropic|claude|openai|chatgpt|gemini|copilot)\b")
 TU_LOAI_TRU = re.compile(r"\b(?:except|exclud\w*|prohibit\w*|forbid\w*|barred|banned|denied|not permitted|no license)\b")
 
-# Dòng bản quyền thuần: "Copyright (c) năm tên". Tên gồm các từ viết hoa đầu, vài từ nối, email và địa chỉ web.
+# Dòng bản quyền là phần duy nhất được khác mẫu. Máy không phân biệt chắc tên riêng với mệnh đề viết hoa từng chữ,
+# nên chỉ dạng "năm + một tên ngắn" tự qua. Mọi dạng khác được in nguyên dòng để người xem.
+DONG_LA = "dòng-bản-quyền-lạ"
 DAU_BAN_QUYEN = re.compile(r"(?:copyright\s*)?(?:\(c\)|©)\s*(?=\S)|copyright\s+(?=\S)", re.I)
 NAM = re.compile(r"\d{3}[\dx](?:\s*(?:[-–,]|to)\s*(?:\d{3}[\dx]|present|now))*[-–]?,?\s+", re.I)
 MAU_TRONG = re.compile(r"[\[{<](?:yyyy|year)[\]}>],? [\[{<](?:fullname|name of copyright owner)[\]}>]", re.I)
+GIU_QUYEN = re.compile(r"[.,;]?\s*all rights reserved\.?$", re.I)
 LIEN_KET_MD = re.compile(r"\[([^\[\]]+)\]\((https?://[^\s()]+)\)")
-DIA_CHI = re.compile(r"[<(]?(?:https?://[^\s<>()]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|[\w-]+(?:\.[\w-]+)+(?:/[\w./-]*)?)[>)]?[.,]?", re.I)
-TU_TEN = re.compile(r"[('\"‘“@]?[^\W_](?:[\w'’.&/+-]*[^\W_])?[)'\"’”]?[.,]?")
-NHOM_NGUOI = {"contributor", "contributors", "author", "authors", "developers", "maintainers", "team", "project", "community"}
-TU_NOI = NHOM_NGUOI | {
-    "and", "the", "of", "to", "by", "at", "in", "as", "et", "al", "other", "others", "listed", "see", "file", "various",
-    "individual", "respective", "de", "da", "di", "du", "la", "le", "van", "von", "der", "den", "dos", "y", "e"}
-VIET_TAT = {"inc", "ltd", "llc", "corp", "co", "jr", "sr", "al"} | NHOM_NGUOI
-# Lớp thứ hai cho mệnh đề viết hoa từng chữ. Lọt lớp này là giới hạn đã ghi trong thiết kế.
+DIA_CHI = re.compile(r"\s[<(]?(?:https?://[^\s<>()]+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+)[>)]?(?=[.,]?(?:\s|$))"
+                     r"|\s\((?:@?[\w-]+|[\w-]+(?:\.[\w-]+)+(?:/[\w./-]*)?)\)", re.I)
+MOT_TEN = re.compile(
+    r"(?:the |(?:dr|prof|mrs?|ms)\.? |công ty (?:tnhh |cp |cổ phần )?)?"
+    r"(?P<ten>[^\s,;:()]+(?: [^\s,;:()]+){0,6}?)"
+    r"(?:,? (?:inc|ltd|limited|llc|corp|corporation|co|company|gmbh|pty|plc|pbc|ag|ab|s\.a|b\.v|jr|sr)\b\.?){0,2}"
+    r"(?:,? (?:and|&) (?:(?:the|all|other|its|individual) ){0,2}(?:(?P<nhom>[^\s,;:()]+) )?(?:contributors|authors|affiliates)"
+    r"| (?:contributors|authors|developers|team|project))?[.,]?", re.I)
+TU_TEN = re.compile(r"[^\W_](?:[\w'’.&/+-]*[^\W_])?|&|[^\W\d_]\.")
+TIEU_TU = {"de", "da", "di", "du", "la", "le", "van", "von", "der", "den", "dos", "of", "y", "e"}
+# Dòng nguyên văn rất phổ biến đã duyệt sẵn, viết sau khi bỏ năm và dấu câu. Tên hãng AI chỉ qua khi đúng tên pháp nhân.
+DONG_DUYET_SAN = {
+    "meta platforms inc and affiliates", "facebook inc and its affiliates", "node js contributors",
+    "joyent inc and other node contributors", "openjs foundation and other contributors",
+    "the regents of the university of california", "python software foundation",
+    "anthropic", "anthropic pbc", "openai", "openai inc", "openai opco llc",
+}
+# Lớp phụ. Không nối dài danh sách này: mệnh đề lọt qua là giới hạn đã ghi, và được in ở mức lưu ý.
 TU_DIEU_KHOAN = re.compile(
-    r"\b(?:no|not|non\w*|may|must|only|except\w*|unless|shall|without|exclud\w*|prohibit\w*|forbid\w*|ban|bans|banned"
-    r"|bar|bars|barred|deny|denied|denies|restrict\w*|requir\w*|commercial\w*|personal|permi\w+|grants|granted|allow\w*"
+    r"\b(?:no|not|non\w*|must|only|except\w*|unless|shall|without|exclud\w*|prohibit\w*|forbid\w*|ban|bans|banned"
+    r"|barred|deny|denied|denies|restrict\w*|requir\w*|commercial\w*|personal|permi\w+|grants|granted|allow\w*"
     r"|sell\w*|resale|distribut\w*|us(?:e|es|ed|ing|age)|licen[cs]e[sd]?)\b", re.I)
 # Dấu câu bị bỏ khi so. Ký tự khác, kể cả ký tự ẩn, được giữ lại nên làm lệch mã.
 DAU_CAU = re.compile(r"[ \t\r\n\f\u00a0!-/:-@\[-`{-~‘’“”–—•·…©®™]+")
@@ -87,6 +100,10 @@ DUOI_MA = {".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".yml", ".yaml", ".toml
 TEN_GIAY_PHEP = re.compile(r"(?:(?:un)?licen[cs]es?|copying)(?:[-_. ].*)?|.*[-_. ]licen[cs]e", re.I)
 TEN_TAC_GIA = re.compile(r"(?:authors|contributors)(?:\..*)?", re.I)
 TEN_THONG_BAO = re.compile(r"(?:notice|third[-_ ]?party.*)(?:\..*)?", re.I)
+# Khối chú thích nhiều dòng theo loại tệp. Loại không có ở đây thì chỉ nhận chú thích có dấu ở đầu dòng.
+KHOI_CHU_THICH = {".ps1": ("<#", "#>")} | dict.fromkeys(
+    (".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
+     ".css", ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/"))
 DUOI_TAI_LIEU = {".md", ".rst", ".adoc", ".txt", ".html"}
 DAU_SPDX = re.compile(r"([\s/#*;<!%-]*)SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
 KHOA_CHUA_DOC = re.compile(
@@ -104,66 +121,68 @@ def bam(du_lieu):
     return hashlib.sha256(du_lieu.replace(b"\r\n", b"\n")).hexdigest()
 
 
-def la_dong_ban_quyen(dong):
-    """Danh sách trắng: chỉ nhận dòng đúng dạng bản quyền. Không chắc thì giữ lại, tệp sẽ rơi về vàng."""
-    dong = LIEN_KET_MD.sub(r"\1 \2", unicodedata.normalize("NFC", dong)).strip().strip("*#> \t")
-    dau = DAU_BAN_QUYEN.match(dong)
-    if not dau or len(dong) > 200 or co_ky_tu_an(dong) or TU_DIEU_KHOAN.search(dong):
-        return False
-    con_lai = dong[dau.end():]
-    if MAU_TRONG.fullmatch(con_lai):
+def chu_so_huu(dong):
+    """Phần còn lại của dòng bản quyền sau khi bỏ chữ Copyright và năm. Vân tay duyệt tính trên phần này."""
+    dong = LIEN_KET_MD.sub(r"\1 \2", unicodedata.normalize("NFC", dong)).lstrip(" \t*#>").rstrip(" \t\r*")
+    dong = re.sub(r"[ \t]+", " ", dong)
+    dong = dong[DAU_BAN_QUYEN.match(dong).end():]
+    return dong if MAU_TRONG.fullmatch(dong) else NAM.sub("", dong, count=1)
+
+
+def ban_quyen_don_gian(dong):
+    """Chỉ nhận một tên ngắn, hoặc dòng nguyên văn đã duyệt sẵn."""
+    chu = chu_so_huu(dong)
+    if MAU_TRONG.fullmatch(chu):
         return True
-    tu = re.sub(r"[.,;]?\s*all rights reserved\.?$", "", NAM.sub("", con_lai, count=1), flags=re.I).split()
-    for i, t in enumerate(tu):
-        if t == "&" or DIA_CHI.fullmatch(t) or t in ("in:", "at:"):
-            continue
-        if not TU_TEN.fullmatch(t):
-            return False
-        tran = t.strip("()'\"‘’“”@.,")
-        ke = tu[i + 1].strip("().,") if i + 1 < len(tu) else None
-        # Chữ thường chỉ được nhận khi là từ nối, tên tài khoản ở đầu, hoặc tên dự án: "the pip developers".
-        ten_du_an = i and tu[i - 1].lower() in ("the", "to") and (ke is None or ke in NHOM_NGUOI)
-        if tran[0].islower() and i and tran not in TU_NOI and not ten_du_an and t[0] != "@":
-            return False
-        # Chữ không phân biệt hoa thường (Hán, Ả Rập…) thì không tách được tên với câu, để người xem.
-        if not (tran[0].isupper() or tran[0].islower() or tran[0].isdigit()):
-            return False
-        # Dấu chấm giữa dòng chỉ hợp lệ sau chữ viết tắt; nếu không thì đó là câu thứ hai.
-        if t.endswith(".") and ke is not None and len(tran) > 1 and tran.lower() not in VIET_TAT:
-            return False
-    return bool(tu)
+    chu = GIU_QUYEN.sub("", chu)
+    ten_tron = bo_dau_cau(chu)
+    if ten_tron in DONG_DUYET_SAN:
+        return True
+    if len(chu) > 120 or co_ky_tu_an(chu) or TU_DIEU_KHOAN.search(chu) or NHA_AI.search(ten_tron):
+        return False
+    m = MOT_TEN.fullmatch(DIA_CHI.sub("", chu, count=2).strip())
+    if not m:
+        return False
+    tu = m["ten"].split(" ")
+    if sum(t not in TIEU_TU for t in tu) > 4:
+        return False
+    # Tên một từ được viết thường vì nhiều người ghi tên tài khoản. Chữ Hán, Ả Rập… không có hoa thường: để người xem.
+    dung = all(t[0].isupper() or t[0].isdigit() or t in TIEU_TU | {"&"} for t in tu) or (len(tu) == 1 and tu[0][0].islower())
+    return dung and all(TU_TEN.fullmatch(t) for t in tu + [m["nhom"] or "X"])
 
 
 def bo_dau_cau(chu):
     return " ".join(DAU_CAU.sub(" ", chu.lower().replace("https://", "http://")).split(" ")).strip(" ")
 
 
-def chuan_hoa(van_ban):
-    """Bỏ tiêu đề và dòng bản quyền ở đầu tệp. Dòng bản quyền nằm sau đó để lại một dấu, nên vẫn làm lệch mã."""
-    phan, o_dau = [], True
+def tach_ban_quyen(van_ban):
+    """Trả (thân đã chuẩn hóa để so, các dòng bản quyền, phần thô còn lại).
+
+    Dòng bản quyền chỉ được tách ở đầu tệp và ở đúng một chỗ trong phụ lục Apache. Nằm chỗ khác thì nó thuộc thân
+    và làm lệch mã.
+    """
+    than, ban_quyen, con_lai, o_dau = [], [], [], True
     for dong in van_ban.removeprefix("\ufeff").split("\n"):
         chu = bo_dau_cau(re.sub(r"^[ \t]*(?:\d\.|[-*•])[ \t]+", "", dong))  # số thứ tự, gạch đầu dòng
-        if la_dong_ban_quyen(dong):
-            phan += [] if o_dau else ["<bản quyền>"]
-        elif chu and not (o_dau and (chu in TIEU_DE or chu == "all rights reserved")):
+        phu_luc = not o_dau and than[-1] == "identification within third party archives"
+        if (o_dau or phu_luc) and DAU_BAN_QUYEN.match(dong.strip(" \t\r*#>")):
+            ban_quyen.append(dong.strip(" \t\r"))
+            than += ["<bản quyền>"] if phu_luc else []
+            continue
+        con_lai.append(dong)
+        if chu and not (o_dau and (chu in TIEU_DE or chu == "all rights reserved")):
             o_dau = False
-            phan.append(chu)
-    return " ".join(phan)
-
-
-def giai_ma(tho):
-    """UTF-8, hoặc Windows-1252 cho các tệp cũ có chữ ©. Trả None nếu không phải cả hai."""
-    for bang_ma in ("utf-8", "cp1252"):
-        try:
-            return tho.decode(bang_ma)
-        except UnicodeDecodeError:
-            pass
-    return None
+            than.append(chu)
+    return " ".join(than), ban_quyen, "\n".join(con_lai)
 
 
 def co_cam_ai(van_ban):
-    chu = chuan_hoa(van_ban)
-    return bool(CAM_AI.search(bo_dau_cau(van_ban)) or (NHA_AI.search(chu) and TU_LOAI_TRU.search(chu)))
+    """Xét cả dòng bản quyền, nhưng xét riêng từng dòng: Apache-2.0 của một hãng AI cũng có chữ "except" ở thân."""
+    ban_quyen, than = [], []
+    for dong in van_ban.split("\n"):
+        (ban_quyen if DAU_BAN_QUYEN.match(dong.strip(" \t\r*#>")) else than).append(dong)
+    return bool(CAM_AI.search(bo_dau_cau(van_ban))
+                or any(NHA_AI.search(x) and TU_LOAI_TRU.search(x) for x in map(bo_dau_cau, ["\n".join(than), *ban_quyen])))
 
 
 def doan_ten(chu, bo_qua=()):
@@ -180,30 +199,40 @@ def co_ky_tu_an(van_ban):
 
 
 def xep_van_ban(tho):
-    """Trả (màu, tên, lý do) cho toàn văn một tệp giấy phép."""
-    van_ban = giai_ma(tho)
-    if van_ban is None:
-        return VANG, "không-nhận-ra", "không đọc được bảng mã, cần UTF-8"
+    """Trả (màu, tên, lý do, các dòng bản quyền). Danh sách dòng chỉ có khi thân khớp nguyên văn."""
+    try:
+        van_ban, utf8 = tho.decode("utf-8"), True
+    except UnicodeDecodeError:
+        try:
+            van_ban, utf8 = tho.decode("cp1252"), False  # tệp cũ có chữ © hoặc tên châu Âu
+        except UnicodeDecodeError:
+            return VANG, "không-nhận-ra", "không đọc được bảng mã, cần UTF-8", []
     if co_cam_ai(van_ban):
-        return DO, "loại-trừ-AI", "có điều khoản nhắm vào AI hoặc hãng AI"
-    chu = chuan_hoa(van_ban)
-    ma = MAU_NGUYEN_VAN.get(bam(chu))
+        return DO, "loại-trừ-AI", "có điều khoản nhắm vào AI hoặc hãng AI", []
+    than, ban_quyen, con_lai = tach_ban_quyen(van_ban)
+    ma = MAU_NGUYEN_VAN.get(bam(than))
+    if ma and (utf8 or con_lai.isascii()):
+        return XANH, ma, "", ban_quyen
     if ma:
-        return XANH, ma, ""
-    return VANG, doan_ten(chu) or "không-nhận-ra", (
-        "có ký tự ẩn" if co_ky_tu_an(van_ban) else "không khớp nguyên văn mẫu đã biết")
+        return VANG, ma + "-lẫn-byte-lạ", "không phải UTF-8, có byte lạ ngoài dòng bản quyền", []
+    return VANG, doan_ten(than) or "không-nhận-ra", (
+        "có ký tự ẩn" if co_ky_tu_an(van_ban) else "không khớp nguyên văn mẫu đã biết"), []
 
 
 def tim_spdx(duong_dan, van_ban):
     """Sinh (số dòng, biểu thức). Tài liệu và chuỗi trong mã chỉ nhắc tới SPDX thì không phải khai báo."""
-    tai_lieu = PurePosixPath(duong_dan).suffix.lower() in DUOI_TAI_LIEU
-    trong_khoi = False
+    duoi = PurePosixPath(duong_dan).suffix.lower()
+    tai_lieu = duoi in DUOI_TAI_LIEU
+    mo, dong_khoi = KHOI_CHU_THICH.get(duoi, (None, None))
+    trong_khoi = trong_chu_thich = False
     for so, dong in enumerate(van_ban.split("\n"), 1):
         if tai_lieu and dong.lstrip().startswith(("```", "~~~")):
             trong_khoi = not trong_khoi
         m = DAU_SPDX.fullmatch(dong)
-        if m and not trong_khoi and (so <= 30 or (m[1].strip() and not tai_lieu)):
+        if m and not trong_khoi and (so <= 30 or trong_chu_thich or (m[1].strip() and not tai_lieu)):
             yield so, m[2]
+        if mo and (mo in dong or dong_khoi in dong):
+            trong_chu_thich = dong.rfind(mo) > dong.rfind(dong_khoi)
 
 
 def xep_bieu_thuc(bieu_thuc):
@@ -278,6 +307,8 @@ def doc_chinh_sach(tep):
             if not isinstance(muc, dict) or muc.keys() != can or not all(isinstance(v, str) and v.strip() for v in muc.values()):
                 raise ValueError("ngoại lệ phải có đủ và chỉ có: " + ", ".join(sorted(can)))
             datetime.date.fromisoformat(muc["het_han"])
+            if muc["duong_dan"] == "*" and muc["giay_phep"] != DONG_LA:
+                raise ValueError(f'đường dẫn "*" chỉ dùng được cho {DONG_LA}')
     except (OSError, ValueError) as loi:
         raise LoiDauVao(f"Chính sách không đọc được: {loi}") from loi
     return mac_dinh | du_lieu
@@ -339,17 +370,17 @@ def doc_manifest(duong_dan, noi_dung):
 
 
 def tep_duoc_tro(duong_dan, noi_dung):
-    """Các tệp giấy phép mà pyproject.toml, Cargo.toml trỏ tới, tính từ gốc kho. Có thể là mẫu glob."""
+    """Các tệp mà pyproject.toml, Cargo.toml trỏ tới: [(đường dẫn hoặc mẫu tính từ gốc kho, có phải giấy phép chính)]."""
     ten = PurePosixPath(duong_dan).name
     if ten not in ("pyproject.toml", "Cargo.toml"):
         return []
     d = tomllib.loads(noi_dung)
     khoi = d.get("project" if ten == "pyproject.toml" else "package") or {}
     gp = khoi.get("license")
-    ds = [gp.get("file") if isinstance(gp, dict) else None, khoi.get("license-file")]
     nhieu = khoi.get("license-files") or []
-    ds += nhieu if isinstance(nhieu, list) else [x for v in nhieu.values() for x in v]
-    return [posixpath.normpath(posixpath.join(posixpath.dirname(duong_dan), x)) for x in ds if isinstance(x, str)]
+    nhieu = nhieu if isinstance(nhieu, list) else [x for v in nhieu.values() for x in v]
+    ds = [(gp.get("file") if isinstance(gp, dict) else None, True), (khoi.get("license-file"), True)] + [(x, False) for x in nhieu]
+    return [(posixpath.normpath(posixpath.join(posixpath.dirname(duong_dan), x)), chinh) for x, chinh in ds if isinstance(x, str)]
 
 
 def gop_npm(gp):
@@ -364,7 +395,7 @@ def gop_npm(gp):
 def quet(goc, chinh_sach):
     """Trả (danh sách mục, danh sách lưu ý). Mục = (màu, đường dẫn, giấy phép, vân tay, lý do)."""
     tep = liet_ke(goc)
-    muc, luu_y = [], []
+    muc, luu_y, tu_qua = [], [], {}
 
     def them(mau, duong_dan, giay_phep, van_tay, ly_do=""):
         ma = re.findall(r"[^\s()]+", giay_phep)
@@ -373,8 +404,13 @@ def quet(goc, chinh_sach):
         muc.append((mau, duong_dan, giay_phep, van_tay, ly_do))
 
     def them_van_ban(duong_dan, tho):
-        mau, giay_phep, ly_do = xep_van_ban(tho)
+        mau, giay_phep, ly_do, ban_quyen = xep_van_ban(tho)
         them(mau, duong_dan, giay_phep, bam(tho), ly_do)
+        for dong in ban_quyen:
+            if ban_quyen_don_gian(dong):
+                tu_qua.setdefault(dong, set()).add(duong_dan)
+            else:
+                them(VANG, duong_dan, DONG_LA, bam(f"{DONG_LA}|{chu_so_huu(dong)}"), dong)
 
     def doc(duong_dan):
         try:
@@ -409,20 +445,21 @@ def quet(goc, chinh_sach):
         try:
             for noi, gp, goc_van_tay in doc_manifest(duong_dan, van_ban):
                 them(VANG if gp is None else xep_bieu_thuc(gp), noi, gp or "không-khai-giấy-phép", bam(goc_van_tay))
-            for tro in tep_duoc_tro(duong_dan, van_ban):
-                co = [d for d in tep if fnmatch.fnmatchcase(d, tro) and tep[d][0].startswith("100")]
+            for tro, chinh in tep_duoc_tro(duong_dan, van_ban):
+                co = [d for d in tep if tep[d][0].startswith("100") and (d == tro if chinh else fnmatch.fnmatchcase(d, tro))]
                 for d in co:
-                    # Tên giấy phép và tệp thông báo đã có phép kiểm riêng; danh sách tác giả không phải giấy phép.
-                    if not (la_ten_giay_phep(d) or any(m.fullmatch(PurePosixPath(d).name) for m in (TEN_THONG_BAO, TEN_TAC_GIA))):
+                    # Mẫu license-files thường kèm danh sách tác giả và thông báo; giấy phép chính thì luôn so toàn văn.
+                    phu = any(m.fullmatch(PurePosixPath(d).name) for m in (TEN_THONG_BAO, TEN_TAC_GIA))
+                    if chinh or not phu:
                         them_van_ban(d, doc(d))
-                if not co and not TEN_TAC_GIA.fullmatch(PurePosixPath(tro).name):
+                if not co and (chinh or not TEN_TAC_GIA.fullmatch(PurePosixPath(tro).name)):
                     them(VANG, duong_dan, "trỏ-tới-tệp-không-có", bam(f"{duong_dan}|{tro}"), tro)
             if ten == "package-lock.json" and "packages" not in json.loads(van_ban):
-                luu_y.append(f"{duong_dan}: khóa npm đời cũ không ghi giấy phép")
+                luu_y.append(f"CHƯA KIỂM {duong_dan}: khóa npm đời cũ không ghi giấy phép")
         except (ValueError, AttributeError, TypeError, RecursionError):
             them(VANG, duong_dan, "manifest-hỏng", bam(tho))
         if KHOA_CHUA_DOC.fullmatch(ten):
-            luu_y.append(f"{duong_dan}: tệp này không ghi giấy phép của phụ thuộc")
+            luu_y.append(f"CHƯA KIỂM {duong_dan}: tệp này không ghi giấy phép của phụ thuộc")
 
     # Mỗi thành phần nằm ngay dưới thư mục nhúng phải tự mang giấy phép.
     thanh_phan = {}
@@ -440,6 +477,7 @@ def quet(goc, chinh_sach):
         if not du:
             van_tay = bam("\n".join(f"{d}|{tep[d][1]}" for d in sorted(ds)))
             them(VANG, goc_tp, "nhúng-thiếu-giấy-phép", van_tay)
+    luu_y += [f"Dòng bản quyền tự cho qua ({len(noi)} tệp): {dong}" for dong, noi in sorted(tu_qua.items())]
     return muc, luu_y
 
 
@@ -470,7 +508,7 @@ def main(doi_so=None):
             continue
         ket = "CHẶN"
         for i, nl in enumerate(chinh_sach["ngoai_le"]):
-            if (nl["duong_dan"], nl["giay_phep"], nl["van_tay"]) == (duong_dan, giay_phep, van_tay):
+            if nl["duong_dan"] in (duong_dan, "*") and (nl["giay_phep"], nl["van_tay"]) == (giay_phep, van_tay):
                 da_dung.add(i)
                 if mau == DO:
                     ket = "CHẶN (đỏ không nhận ngoại lệ)"
@@ -484,7 +522,7 @@ def main(doi_so=None):
         if i not in da_dung:
             print(f"[lưu ý] Ngoại lệ không còn khớp mục nào: {sach(nl['duong_dan'])}")
     for dong in luu_y:
-        print(f"[lưu ý] CHƯA KIỂM {sach(dong)}")
+        print(f"[lưu ý] {sach(dong)}")
     print(f"Đã xét {len(set(muc))} mục giấy phép, chặn {chan}.")
     return int(chan > 0)
 

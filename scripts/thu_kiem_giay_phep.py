@@ -73,7 +73,7 @@ class CongGiayPhep(unittest.TestCase):
         self.truot({"LICENSE": MIT + "\nCompanies with more than ten staff must pay.\n"}, "[vàng] CHẶN", "MIT-sửa-đổi")
 
     def test_dieu_khoan_giau_trong_dong_ban_quyen(self):
-        self.truot({"LICENSE": MIT.replace("Người Mẫu", "X. Commercial use requires payment")}, "MIT-sửa-đổi")
+        self.truot({"LICENSE": MIT.replace("Người Mẫu", "X. Commercial use requires payment")}, "dòng-bản-quyền-lạ")
 
     def test_loai_tru_ai_do(self):
         self.truot({"LICENSE": "MIT + NO CLAUDE License\n" + MIT}, "[đỏ] CHẶN", "loại-trừ-AI")
@@ -141,34 +141,60 @@ class CongGiayPhep(unittest.TestCase):
 
     def test_dong_ban_quyen_that_qua(self):
         # Gộp nhiều dạng vào một tệp vì mỗi dòng đều phải được nhận thì cả tệp mới qua.
-        self.qua(self.ban_quyen(
-            "Copyright (c) 2011-2021, 2023 Trần Đại Nghĩa, José Ñúñez and Zoë O'Brien-Smith",
+        ra = self.qua(self.ban_quyen(
+            "Copyright (c) 2011-2021, 2023 Trần Đại Nghĩa", "(c) 2020 Zoë O'Brien-Smith <a@example.com> (https://example.com)",
             "Copyright © 2019-present Acme, Inc. and other contributors. All rights reserved.",
-            "Copyright (c) 2016 Matteo Collina, David Clements & the Pino contributors listed at <https://example.com/a>",
-            "(c) 2020 J. R. van der Berg <a@example.com> (https://example.com)",
-            "Copyright (c) isaacs", "Copyright 2020 OpenAI",
-            "Copyright (c) 2008-present The pip developers (see AUTHORS.txt file)",
+            "Copyright (c) Meta Platforms, Inc. and affiliates.", "Copyright (c) Facebook, Inc. and its affiliates.",
+            "Copyright 2020 Acme Pty. Ltd.", "Copyright 2020 Dr. Jane Smith", "Copyright 2020 J. R. van der Berg",
+            "Copyright (c) 2020 Công ty TNHH Mẫu", "Copyright (c) 2020 John Doe (jdoe)", "Copyright (c) isaacs",
+            "Copyright 2020 OpenAI", "Copyright (c) 2024 Anthropic, PBC", "Copyright (c) 2008-present The pip developers",
             "Copyright © 2020, [Acme OSS Ltd](https://example.com/).", "Copyright (c) 2014-, Noah Barry (github.com/noah)",
-            "Copyright 2012 - 2017 @acme <a@example.com> and other Node contributors, as listed in: https://example.com",
+            "Copyright (c) Isaac Z. Schlueter and the Node contributors", "Copyright (c) 2020 Ngu\u0303yen Va\u0306n A",
             "All rights reserved."))
-        self.qua(self.ban_quyen("Copyright (c) 2020 Ngu\u0303yen Va\u0306n A"))
+        self.assertIn("[lưu ý] Dòng bản quyền tự cho qua (1 tệp): Copyright (c) 2020 John Doe (jdoe)", ra)
 
-    def test_menh_de_trong_dong_ban_quyen(self):
-        for dong in ("Copyright (c) 2026 Acme. Resale is outlawed.", "Copyright (c) 2026 Acme; Personal Study",
-                     "Copyright (c) 2026 Acme. Hobby Projects", "Copyright (c) 2026 Acme, Personal Study Restricted",
-                     "Copyright (c) 2026 某某 禁止商用", "Copyright (c) 2026 Acme and everybody pays"):
-            with self.subTest(dong):
-                self.truot(self.ban_quyen(dong), "[vàng] CHẶN", "MIT-sửa-đổi")
+    def test_dong_ban_quyen_la(self):
+        for chu in ("Acme, Enterprise Fee Applies, Attribution ShareAlike",
+                    "Acme, Commons Clause, Paid Subscription Mandatory, OpenAI Terminated",
+                    "Acme, Proprietary Code, Military Applications Void, Sublicensing Revoked",
+                    "Acme, Pay Before Copying Or Modifying", "Nguyễn Văn An, Cấm Thương Mại Và Phải Trả Phí",
+                    "Công Ty Mẫu, Chỉ Dùng Nội Bộ, Không Cho Phép Sao Chép", "Công Ty Mẫu, Cấm Claude Và OpenAI",
+                    "Công Ty Mẫu, cấm thương mại và phải trả phí", "Acme. Resale is outlawed.", "Acme; Personal Study",
+                    "Acme. Hobby Projects", "Acme Commercial Edition", "OpenAI Terminated", "某某 禁止商用",
+                    "Acme and everybody pays", "Acme—Fee—Due", "Mot Hai Ba Bon Nam", "Acme and Banned contributors",
+                    # Tên thật nhưng không thuộc dạng một tên ngắn: người xem duyệt một lần.
+                    "Acme, Inc.; 2022 Beta Corp.", "May Lin and Foo Bar"):
+            with self.subTest(chu):
+                dong = f"Copyright (c) 2026 {chu}"
+                ra = self.truot(self.ban_quyen(dong), "[vàng] CHẶN: LICENSE | dòng-bản-quyền-lạ", f"| {dong}\n")
+                self.assertNotIn("sửa-đổi", ra)
         self.truot(self.ban_quyen("Copyright (c) 2026 Acme. Anthropic and OpenAI are barred."), "[đỏ] CHẶN")
 
+    def test_loai_tru_ai_khong_bat_nham_hang_ai(self):
+        # Thân có chữ "except", dòng bản quyền có tên hãng: không phải loại trừ AI.
+        self.truot({"LICENSE": "Copyright 2025 Anthropic and Friends\n\nAll terms apply except as required by law.\n"},
+                   "[vàng] CHẶN", "không-nhận-ra")
+
+    def test_duyet_dong_ban_quyen_mot_lan(self):
+        dong = "Copyright (c) 2020 Lin Mẫu, Ba Mẫu and the Mẫu team"
+        tep = self.ban_quyen(dong)
+        tep["vendor/a/LICENSE"] = tep["LICENSE"].replace("2020", "2021-2024")
+        ra = self.truot(tep, "chặn 2.")
+        nl = {"duong_dan": "*", "giay_phep": "dòng-bản-quyền-lạ", "van_tay": ra.split("vân tay ")[1].split()[0],
+              "ly_do": "mẫu", "nguoi_duyet": "mẫu", "het_han": "2999-01-01"}
+        self.qua(tep, {"ngoai_le": [nl]})
+        self.truot(tep, "ngoại lệ hết hạn", chinh_sach={"ngoai_le": [nl | {"het_han": "2020-01-01"}]})
+        self.truot(self.ban_quyen(dong + ", Resale Void"), "chặn 1.", chinh_sach={"ngoai_le": [nl]})
+        self.truot({"LICENSE": tep["LICENSE"] + "Pay.\n"}, "MIT-sửa-đổi", chinh_sach={"ngoai_le": [nl]})
+        self.truot(tep, "Chính sách", chinh_sach={"ngoai_le": [nl | {"giay_phep": "MIT-sửa-đổi"}]}, ma_thoat=2)
+
     def test_ban_quyen_ngoai_phan_dau(self):
-        self.truot({"LICENSE": MIT + "\n(c) Restricted to personal study; sell and distribute banned.\n"}, "[vàng] CHẶN")
-        self.truot({"LICENSE": MIT + "\nCopyright (c) 2026 Acme\n"}, "[vàng] CHẶN")
+        self.truot({"LICENSE": MIT + "\n(c) Restricted to personal study; sell and distribute banned.\n"}, "MIT-sửa-đổi")
+        self.truot({"LICENSE": MIT + "\nCopyright (c) 2026 Acme\n"}, "MIT-sửa-đổi")
 
     def test_dong_ban_quyen_qua_dai(self):
-        ten = ", ".join(["Acme Holdings"] * 12)
-        self.qua(self.ban_quyen(f"Copyright (c) 2026 {ten}"))
-        self.truot(self.ban_quyen(f"Copyright (c) 2026 {ten}, {ten}"), "[vàng] CHẶN")
+        self.qua(self.ban_quyen(f"Copyright (c) 2026 {'A' * 110}"))
+        self.truot(self.ban_quyen(f"Copyright (c) 2026 {'A' * 130}"), "dòng-bản-quyền-lạ")
 
     def test_ky_tu_an_va_ma_hoa(self):
         for them in (" \u200b", " \u202e", "\U000e0041\U000e0042", " \u2800", " \ufe01", " \u3164", "\u2028"):
@@ -181,6 +207,9 @@ class CongGiayPhep(unittest.TestCase):
         mit = MIT.replace("(c) 2026 Người Mẫu", "© 2026 José Núñez")
         self.qua({"LICENSE": mit.encode("cp1252")})
         self.truot({"LICENSE": (mit + "\n© Acme: pay first").encode("cp1252")}, "[vàng] CHẶN")
+        rac = b"\x93\x94\x96\x97\xa9\xae\x99\x85\xb7\xa0"
+        self.truot({"LICENSE": MIT.replace("Người Mẫu", "Acme").encode() + rac}, "MIT-lẫn-byte-lạ", "không phải UTF-8")
+        self.truot({"LICENSE": mit.encode("cp1252").replace(b"\xa9 2026", b"\xa9 2026 \x93\x94")}, "dòng-bản-quyền-lạ")
 
     def test_spdx_with(self):
         self.qua({"a.c": f"// {SPDX}Apache-2.0 WITH LLVM-exception\n"})
@@ -195,6 +224,25 @@ class CongGiayPhep(unittest.TestCase):
         self.qua({"a.md": "x\n" * 40 + f"{SPDX}AGPL-3.0-only\n",
                   "b.md": f"# Hướng dẫn\n\n```c\n// {SPDX}AGPL-3.0-only\n```\n",
                   "c.py": "x = 1\n" * 40 + f'MAU = "{SPDX}AGPL-3.0-only"\nMAU2 = """\n{SPDX}AGPL-3.0-only\n"""\n'})
+
+    def test_spdx_trong_khoi_chu_thich(self):
+        dem = "x();\n" * 34
+        self.truot({"a.js": f"{dem}/*\n  {SPDX}AGPL-3.0-only\n*/\n"}, "[vàng] CHẶN", "dòng 36")
+        self.truot({"a.ps1": f"{dem}<#\n  {SPDX}AGPL-3.0-only\n#>\n"}, "[vàng] CHẶN")
+        self.qua({"a.js": f"{dem}/* x */\nconst mau = `\n  {SPDX}AGPL-3.0-only\n`\n",
+                  "b.css": f"{dem}/*\n  {SPDX}MIT\n*/\n",
+                  "c.py": f'{dem}MAU = "src/**/*.py"\nX = """\n{SPDX}AGPL-3.0-only\n"""\n'})
+
+    def test_giay_phep_chinh_ten_tac_gia(self):
+        for ten in ("AUTHORS.txt", "NOTICE"):
+            for manifest, khai in (("x/pyproject.toml", f'[project]\nname="x"\nlicense={{file="{ten}"}}\n'),
+                                   ("x/Cargo.toml", f'[package]\nname="x"\nlicense-file="{ten}"\n')):
+                with self.subTest(ten + manifest):
+                    self.truot({manifest: khai, "x/" + ten: "Chỉ được dùng nội bộ."}, f"x/{ten} | không-nhận-ra")
+                    self.truot({manifest: khai}, "trỏ-tới-tệp-không-có")
+                    self.qua({manifest: khai, "x/" + ten: MIT})
+        self.qua({"x/pyproject.toml": '[project]\nname="x"\nlicense="MIT"\nlicense-files=["AUTHORS*", "NOTICE"]\n',
+                  "x/AUTHORS.txt": "Người Mẫu", "x/NOTICE": "Acme"})
 
     def test_manifest_tro_toi_tep(self):
         doc_quyen = "Chỉ được dùng nội bộ."
