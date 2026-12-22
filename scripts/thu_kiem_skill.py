@@ -138,6 +138,86 @@ class KiemSkill(unittest.TestCase):
                 self.ghi("mau/SKILL.md", f"---\nname: mau\ndescription: {gt}\nallowed-tools:\n  - Read\n---\n")
                 self.dat("lap", "--phieu", "P")
 
+    def khai(self, *dong, ten="mau/SKILL.md", loi=(), nhac=()):
+        """Ghi frontmatter rồi so đúng bộ mã LỖI và NHẮC."""
+        with self.subTest(ten=ten, dong=dong):
+            dau = "name: mau\ndescription: x\n" if ten == "mau/SKILL.md" else ""
+            self.ghi(ten, "---\n" + dau + "\n".join(dong) + "\n---\n")
+            self.ban_ke.unlink(missing_ok=True)
+            ma, ra = self.chay("lap", "--phieu", "P")
+            self.assertEqual(ma, int(bool(loi)), ra)
+            for muc, can in (("LỖI", loi), ("NHẮC", nhac)):
+                self.assertEqual(tuple(d.split("[")[1].split("]")[0] for d in ra.splitlines() if d.startswith(muc)), tuple(can), ra)
+            return ra
+
+    def test_truong_la(self):
+        self.khai("when_to_use: y", "argument-hint: z", "paths: a/**", "metadata:\n  globs: x", "license: MIT")
+        self.assertIn("gần giống allowed-tools", self.khai("allowedTools: Read", nhac=["truong-la"]))
+        self.khai("when-to-use: y", "tools: Read", nhac=["truong-la"] * 2)
+        self.khai()
+        for ten, dung, sai in (("commands/a.md", "allowed-tools: Read", "name: a"), ("commands/con/a.md", "model: opus", "paths: x"),
+                               ("agents/a.md", "tools: Read\ndisallowedTools: Bash", "allowedTools: Read"),
+                               ("rules/a.md", "paths:\n  - x/**", "globs: x")):
+            self.khai(dung, ten=ten)
+            self.khai(sai, ten=ten, nhac=["truong-la"])
+            self.khai("- hỏng", "x", ten=ten, nhac=["khong-doc-duoc"])
+            self.ghi(ten, "# Không có frontmatter\n")
+            self.assertNotIn("NHẮC", self.dat("kiem"))
+        # Thư mục cùng tên nằm trong skill hoặc sâu hơn gốc thì không phải khai báo của Claude Code.
+        self.khai("la: x", ten="mau/agents/a.md")
+        self.khai("la: x", ten="tai-lieu/agents/a.md")
+        self.ghi("agents/con/SKILL.md", DAU.replace("mau", "con"))
+        self.khai("la: x", ten="agents/con/a.md")
+
+    def test_kich_hoat_chet(self):
+        self.khai("disable-model-invocation: true", "user-invocable: false", loi=["kich-hoat-chet"])
+        self.khai("disable-model-invocation: Yes", "user-invocable: OFF", loi=["kich-hoat-chet"])
+        self.khai("disable-model-invocation: true")
+        self.khai("user-invocable: false")
+        self.khai("disable-model-invocation: false", "user-invocable: false")
+        self.khai("disable-model-invocation: true", "user-invocable: true")
+        self.khai("disable-model-invocation: có", "user-invocable: false", nhac=["khong-doc-duoc"])
+        self.khai("disable-model-invocation: true # tạm", "user-invocable: false", nhac=["khong-doc-duoc"])
+        self.khai()
+        self.khai("disable-model-invocation: 1", "user-invocable: 0", ten="commands/a.md", loi=["kich-hoat-chet"])
+
+    def test_cong_cu_mo_toang(self):
+        for gt in (" Bash", " Read, Bash(*)", " Read Write(*)", ' "Edit(*)"', " [Read, Bash]", "\n  - Read\n  - Bash(*)", "\n- Bash",
+                   " Bash(git add *) Bash", " >-\n  Read\n  Bash", ' ["Read", "Bash"]', " Bash\n# chú thích"):
+            self.khai("allowed-tools:" + gt, "model: opus", nhac=["mo-toang"])
+        for gt in (" Read Write Edit", " Bash(git add *) Bash(git status *)", " Bash(git:*), Read", " [Bash(ls *), Read]", "\n  - Bash(npm test)",
+                   " BashOutput", " Bash(**)", ""):
+            self.khai("allowed-tools:" + gt, "model: opus")
+        for gt in (' Bash("a (b)" *)', " ['Bash']", ' ["Bash", 1]', "\n# chú thích\n- Bash", " [Bash(a, b)]", "\n  # chú thích\n  - Bash", "\n  - Bash: x", " Bash # tạm", "\n  a: Bash", " &x Bash"):
+            self.khai("allowed-tools:" + gt, "model: opus", nhac=["khong-doc-duoc"])
+
+    def test_do_mo_ta(self):
+        def skill(ten, *dong):
+            self.ghi(f"{ten}/SKILL.md", "---\nname: x\n" + "\n".join(dong) + "\n---\n")
+        for i in range(1, 7):
+            skill(f"s{i}", "description: " + "ă" * i * 10)
+        skill("mau", "description: abc", "when_to_use: >-\n  de\n  f")
+        skill("tay", "description: " + "x" * 500, "disable-model-invocation: true")
+        skill("an", "description: abcd", "user-invocable: false")
+        ma, ra = self.do()
+        self.assertEqual(ma, 0, ra)
+        self.assertEqual(ra.splitlines(), ["221 ký tự mô tả của 8 skill tự kích hoạt; 9 skill trong gốc.",
+                                           "    60 s6", "    50 s5", "    40 s4", "    30 s3", "    20 s2"])
+        skill("nhom/a", "description: ab")
+        skill(".rac/b", "description: " + "y" * 700)
+        skill("nhom/.tam/c", "description: " + "y" * 70)
+        self.assertIn("Không cộng thư mục ẩn: 770 ký tự của 2 skill.\n    60 s6", self.do()[1])
+        skill("hong", "description: Dùng khi: x")
+        skill("thieu", "model: opus")
+        self.noi("lien")
+        ma, ra = self.do()
+        self.assertEqual((ma, ra.count("KHÔNG ĐỌC ĐƯỢC, chưa tính")), (2, 3), ra)
+        self.assertIn("223 ký tự", ra)
+
+    def do(self):
+        kq = subprocess.run([sys.executable, "-I", str(LENH), "do-mo-ta", str(self.goc)], capture_output=True, encoding="utf-8")
+        return kq.returncode, kq.stdout + kq.stderr
+
     def test_lien_ket(self):
         for dich, dau_hieu in (("thieu.md", "không có thieu.md"), ("Phu/a.md", "không có Phu/a.md"),
                                ("../hai/x.md", "trỏ ra ngoài"), ("/etc/x", "trỏ ra ngoài"), ("<co cach.md>", "không có co cach.md")):

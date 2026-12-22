@@ -89,6 +89,21 @@ python -I scripts/kiem_skill.py lap  <gốc-skill> --ban-ke <tệp.json> --phieu
 | `git-trong-skill`, `bo-dem` | Thư mục `.git` bên trong skill; tệp không phải `.pyc` nằm trong `__pycache__` |
 | `long-nhau`, `ten-tep` | Skill nằm trong skill khác, tên `skill.md` viết thường |
 
+### Khai báo bị bỏ qua im lặng
+
+Claude Code bỏ qua trường lạ mà không báo lỗi, nên gõ sai một tên trường là mất tác dụng mà không ai biết. `kiem` và `lap` đọc phần khai báo đầu tệp của skill, và của tệp `.md` trong `commands`, `agents`, `rules` nằm ngay dưới gốc. Không đọc nội dung hay câu lệnh.
+
+| Mã | Mức | Bắt gì |
+|---|---|---|
+| `truong-la` | NHẮC | Trường không có trong tài liệu cho đúng loại tệp, kèm tên gần giống nếu có |
+| `kich-hoat-chet` | LỖI | `disable-model-invocation` bật và `user-invocable` tắt, nên không ai gọi được |
+| `mo-toang` | NHẮC | `allowed-tools` có đúng một trong bốn dạng `Bash`, `Bash(*)`, `Write(*)`, `Edit(*)` |
+| `khong-doc-duoc` | NHẮC | Khai báo viết theo dạng script không đọc chắc được. Không đoán |
+
+Danh sách trường lấy từ tài liệu chính thức, đọc ngày 22/12/2026, khi máy chạy Claude Code 2.1.354: [skill và command](https://code.claude.com/docs/en/skills#frontmatter-reference), [agent](https://code.claude.com/docs/en/sub-agents#frontmatter-reference), [rule](https://code.claude.com/docs/en/memory#rule-frontmatter-reference). Tài liệu đổi thì phải sửa bảng `TRUONG` trong script. NHẮC không đổi mã thoát.
+
+`do-mo-ta <gốc-skill>` cộng số ký tự `description` và `when_to_use` của các skill mà Claude tự gọi được, rồi nêu năm skill dài nhất. Lệnh chỉ đo, không có ngưỡng. Skill gọi tay không được cộng vì mô tả của nó không vào ngữ cảnh. Thư mục ẩn được ghi riêng. Skill không đọc được hoặc nằm sau liên kết thì được nêu tên, và mã thoát là 2 vì tổng chưa đủ.
+
 ### Chạy trên máy, vì kho riêng tư không có Actions
 
 | Lúc chạy | Lệnh | Khi trượt |
@@ -118,6 +133,7 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 - **Biến trong liên kết.** `${CLAUDE_SKILL_DIR}/tệp.md` bị báo là liên kết hỏng vì script không thay biến.
 - **Đường dẫn trong câu lệnh**, kể cả đường bắt đầu bằng `${CLAUDE_SKILL_DIR}`. Muốn xét đúng thì phải hiểu shell. Đã thử hai hướng ở [PR #7](https://github.com/DungHoang1985/mo-xe-repo/pull/7) rồi bỏ, vì cả hai đều để lọt đường ra ngoài skill. Người duyệt skill phải đọc câu lệnh.
 - **Skill có chữ Ả Rập hoặc Ba Tư.** Ký tự định hướng và ký tự nối dùng hợp lệ ở đó vẫn bị báo là ẩn.
+- **Trường viết đúng tên nhưng sai giá trị**, trừ cặp kích hoạt chết. Trường con, như trong `hooks` hay `metadata`, cũng không được xét.
 - **YAML đầy đủ.** Script chỉ hiểu phần `name`, `description` và khóa cấp một. Chưa đối chiếu với bộ đọc thật của Claude Code.
 - **Ký tự trông giống nhau**, như chữ a Latin và Kirin.
 
