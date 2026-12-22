@@ -80,8 +80,9 @@ class CongGiayPhep(unittest.TestCase):
 
     def test_giay_phep_khac_vang(self):
         for chu, ten in (("GNU AFFERO GENERAL PUBLIC LICENSE", "AGPL"), ("Attribution-NonCommercial 4.0", "CC-BY-NC"),
-                         ("Commons Clause\n" + MIT, "Commons-Clause"), ("Giấy phép tự viết", "không-nhận-ra")):
-            self.truot({"COPYING": chu}, "[vàng] CHẶN", ten)
+                         (MIT + "\nCommons Clause", "Commons-Clause"),
+                         ("Mozilla Public License\n... GNU Affero General Public License", "MPL"), ("Giấy phép tự viết", "không-nhận-ra")):
+            self.truot({"COPYING": chu}, "[vàng] CHẶN", f"| {ten} |")
 
     def test_spdx(self):
         for bt in ("MIT", "MIT OR AGPL-3.0-only", "(MIT AND ISC)", "Apache-2.0 WITH LLVM-exception"):
@@ -142,7 +143,7 @@ class CongGiayPhep(unittest.TestCase):
         kho = Path("/usr/share/common-licenses")
         self.qua({"LICENSE": (kho / "Apache-2.0").read_bytes()})
         for ten, nhan in (("GPL-3", "GPL"), ("LGPL-3", "LGPL"), ("MPL-2.0", "MPL")):
-            self.truot({"LICENSE": (kho / ten).read_bytes()}, "[vàng] CHẶN", nhan)
+            self.truot({"LICENSE": (kho / ten).read_bytes()}, "[vàng] CHẶN", f"| {nhan} |")
 
 
 if __name__ == "__main__":

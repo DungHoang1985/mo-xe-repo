@@ -40,7 +40,6 @@ TIEU_DE = (
 )
 # Chỉ để gọi tên cho người đọc và cho "do_them". Không bao giờ cho qua.
 DOAN_TEN = (
-    ("commons clause", "Commons-Clause"),
     ("gnu affero general public license", "AGPL"),
     ("gnu lesser general public license", "LGPL"),
     ("gnu general public license", "GPL"),
@@ -126,7 +125,11 @@ def xep_van_ban(van_ban):
     ma = MAU_NGUYEN_VAN.get(bam(chu))
     if ma:
         return XANH, ma
-    return VANG, next((ten for mau, ten in DOAN_TEN if mau in chu), "không-nhận-ra")
+    if "commons clause" in chu:
+        return VANG, "Commons-Clause"
+    # Lấy tên xuất hiện sớm nhất: MPL và GPL có nhắc AGPL ở giữa bài.
+    thay = [(chu.find(mau), ten) for mau, ten in DOAN_TEN if mau in chu]
+    return VANG, min(thay)[1] if thay else "không-nhận-ra"
 
 
 def xep_bieu_thuc(bieu_thuc):
