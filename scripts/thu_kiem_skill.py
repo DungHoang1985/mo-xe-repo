@@ -146,6 +146,28 @@ class KiemSkill(unittest.TestCase):
         self.ghi("mau/SKILL.md", DAU + "[x](phu) `[y](thieu.md)`\n```\n[z](thieu.md)\n```\n")
         self.dat("lap", "--phieu", "P")
 
+    def test_duong_dan_claude_skill_dir(self):
+        self.ghi("mau/SKILL.md", DAU + "[x](${CLAUDE_SKILL_DIR}/phu/a.md)\n"
+                 "Chạy `${CLAUDE_SKILL_DIR}/scripts/chay.py`.\n"
+                 "Xem ${CLAUDE_SKILL_DIR}/phu/a.md.\n")
+        self.ghi("mau/phu/a.md", "[về]: ${CLAUDE_SKILL_DIR}/SKILL.md#mau\n")
+        self.lap()
+
+    def test_duong_dan_claude_skill_dir_sai(self):
+        self.ghi("hai/SKILL.md", DAU.replace("mau", "hai"))
+        for mau, loi in (
+            ("[x](${CLAUDE_SKILL_DIR}/phu/A.md)", "không có"),
+            ("`${CLAUDE_SKILL_DIR}/thieu.md`", "không có"),
+            ("${CLAUDE_SKILL_DIR}/thieu.md", "không có"),
+            ("[x](${CLAUDE_SKILL_DIR}/../hai/SKILL.md)", "trỏ ra ngoài skill"),
+            ("`${CLAUDE_SKILL_DIR}/%2e%2e/mau/SKILL.md`", "trỏ ra ngoài skill"),
+            ("[x](${CLAUDE_SKILL_DIR}//SKILL.md)", "trỏ ra ngoài skill"),
+        ):
+            with self.subTest(mau=mau):
+                self.ban_ke.unlink(missing_ok=True)
+                self.ghi("mau/SKILL.md", DAU + mau + "\n")
+                self.truot("lap", "--phieu", "P", dau_hieu=loi)
+
     def test_long_nhau_va_ten_viet_thuong(self):
         self.ghi("mau/con/SKILL.md", DAU.replace("mau", "con"))
         self.truot("lap", "--phieu", "P", dau_hieu="[long-nhau]")

@@ -184,20 +184,50 @@ def kiem_frontmatter(ten_skill, chu):
             yield "frontmatter", "name phải trùng tên thư mục và chỉ gồm a-z, 0-9, gạch nối đơn"
 
 
+GOC_CLAUDE = "${CLAUDE_SKILL_DIR}"
+DUONG_DAN_CLAUDE = re.escape(GOC_CLAUDE) + r'''[/\\][^\s`"'<>()[\],;]*'''
+MAU_LIEN_KET = re.compile(
+    r"\]\(\s*(<[^>\n]*>|[^\s()]+)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)"
+    rf"|`({DUONG_DAN_CLAUDE})`|(?<![\w$./\\])({DUONG_DAN_CLAUDE})", re.M,
+)
+
+
+def giu_duong_dan_claude(m):
+    return m[0] if re.fullmatch(DUONG_DAN_CLAUDE, m[1]) else ""
+
+
+def leo_khoi_goc(d):
+    sau = 0
+    for phan in d.split("/"):
+        if phan == "..":
+            sau -= 1
+            if sau < 0:
+                return True
+        elif phan not in ("", "."):
+            sau += 1
+    return False
+
+
 def kiem_lien_ket(ten_tep, chu, tep_skill):
     chu = re.sub(r"^(`{3,}|~{3,}).*?^\1", "", chu, flags=re.S | re.M)
-    chu = re.sub(r"`[^`\n]*`", "", chu)
-    dich = re.findall(r"\]\(\s*(<[^>\n]*>|[^\s()]+)", chu) + re.findall(r"^ {0,3}\[[^\]\n]+\]:\s*(\S+)", chu, re.M)
-    for d in dich:
-        d = d.strip("<>")
+    chu = re.sub(r"`([^`\n]*)`", giu_duong_dan_claude, chu)
+    for lien, tham_chieu, trong_nhay, trong_chu in MAU_LIEN_KET.findall(chu):
+        d = (lien or tham_chieu or trong_nhay or trong_chu).strip("<>")
+        if d.startswith("`") and d.endswith("`") and re.fullmatch(DUONG_DAN_CLAUDE, d[1:-1]):
+            d = d[1:-1]
+        if trong_chu and not d.endswith(("/.", "/..", "\\.", "\\..")):
+            d = d.rstrip(".")
         if d.startswith("#") or re.match(r"(?:https?://|mailto:)", d, re.I):
             continue
         if re.match(r"[a-z][a-z0-9+.-]+:", d, re.I):
             yield "lien-ket", f"{ten_tep}: chỉ nhận http, https, mailto: {d}"
             continue
         d = unquote(d.split("#")[0].split("?")[0]).replace("\\", "/")
-        that = posixpath.normpath(posixpath.join(posixpath.dirname(ten_tep), d))
-        if d.startswith("/") or re.match(r"[A-Za-z]:", d) or that.split("/")[0] == "..":
+        tu_goc = d == GOC_CLAUDE or d.startswith(GOC_CLAUDE + "/")
+        phan = d[len(GOC_CLAUDE) + 1:] if tu_goc else d
+        that = posixpath.normpath(phan if tu_goc else posixpath.join(posixpath.dirname(ten_tep), phan))
+        if (phan.startswith("/") or re.match(r"[A-Za-z]:", phan) or that.split("/")[0] == ".."
+                or (tu_goc and leo_khoi_goc(phan))):
             yield "lien-ket", f"{ten_tep}: trỏ ra ngoài skill: {d}"
         elif that != "." and that not in tep_skill and not any(t.startswith(that + "/") for t in tep_skill):
             yield "lien-ket", f"{ten_tep}: không có {d} (phân biệt hoa thường)"
