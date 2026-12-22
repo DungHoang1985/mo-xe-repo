@@ -115,7 +115,7 @@ KHOI_CHU_THICH = {
     ".ps1": ("<#", "#>", re.compile(r""""[^"]*"|'[^']*'|<#""")), ".css": ("/*", "*/", re.compile(CHUOI + r"|/\*")),
 } | dict.fromkeys(
     (".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
-     ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/", re.compile(r"^\s*//.*|" + CHUOI + r"|/\*")))
+     ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/", re.compile(CHUOI + r"|//.*|/\*")))
 DUOI_TAI_LIEU = {".md", ".rst", ".adoc", ".txt", ".html"}
 DAU_SPDX = re.compile(r"([\s/#*;<!%-]*)SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
 KHOA_CHUA_DOC = re.compile(

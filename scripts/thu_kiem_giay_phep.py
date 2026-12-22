@@ -284,6 +284,16 @@ class CongGiayPhep(unittest.TestCase):
         self.truot({"a.css": f"{dem}// /*{khoi}"}, "[vàng] CHẶN")
         self.truot({"a.ps1": f'{dem}$g = "C:\\"; <# "\n{SPDX}AGPL-3.0-only\n#>\n'}, "[vàng] CHẶN")
 
+    def test_dau_mo_khoi_trong_chu_thich_dong(self):
+        dem = "x();\n" * 34
+        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
+        self.qua({"a.js": f'{dem}x("//"); // xem /*\n{mau}',
+                  "b.js": f"{dem}/* a */ // xem /*\n{mau}"})
+        self.truot({"a.js": f'{dem}x("//"); /*\n  {SPDX}AGPL-3.0-only\n*/\n'},
+                   "[vàng] CHẶN", "dòng 36")
+        self.truot({"a.js": f"{dem}x(); // xem /*\n/* đóng ngay */\n/*\n  {SPDX}AGPL-3.0-only\n*/\n"},
+                   "[vàng] CHẶN", "dòng 38")
+
     def test_giay_phep_chinh_ten_tac_gia(self):
         for ten in ("AUTHORS.txt", "NOTICE"):
             for manifest, khai in (("x/pyproject.toml", f'[project]\nname="x"\nlicense={{file="{ten}"}}\n'),
