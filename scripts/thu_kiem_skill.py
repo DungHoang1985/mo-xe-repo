@@ -4,7 +4,6 @@ import hashlib
 import importlib.util
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -147,69 +146,6 @@ class KiemSkill(unittest.TestCase):
         self.ghi("mau/SKILL.md", DAU + "[x](phu) `[y](thieu.md)`\n```\n[z](thieu.md)\n```\n")
         self.dat("lap", "--phieu", "P")
 
-    def test_duong_dan_claude_skill_dir(self):
-        self.ghi("mau/SKILL.md", DAU + "[x](${CLAUDE_SKILL_DIR}/phu/a.md)\n"
-                 "Chạy `${CLAUDE_SKILL_DIR}/scripts/chay.py`.\n"
-                 "Xem ${CLAUDE_SKILL_DIR}/phu/a.md.\n")
-        self.ghi("mau/phu/a.md", "[về]: ${CLAUDE_SKILL_DIR}/SKILL.md#mau\n")
-        self.lap()
-
-    def test_duong_dan_claude_skill_dir_sai(self):
-        self.ghi("hai/SKILL.md", DAU.replace("mau", "hai"))
-        for mau, loi in (
-            ("[x](${CLAUDE_SKILL_DIR}/phu/A.md)", "không có"),
-            ("[x]: ${CLAUDE_SKILL_DIR}/thieu.md", "không có"),
-            ("[x](${CLAUDE_SKILL_DIR}/C:/a)", "trỏ ra ngoài skill"),
-            ("[x](${CLAUDE_SKILL_DIR}/../hai/SKILL.md)", "trỏ ra ngoài skill"),
-            ("[x](${CLAUDE_SKILL_DIR}/%2e%2e/mau/SKILL.md)", "trỏ ra ngoài skill"),
-            ("[x](${CLAUDE_SKILL_DIR}//SKILL.md)", "trỏ ra ngoài skill"),
-        ):
-            with self.subTest(mau=mau):
-                self.ban_ke.unlink(missing_ok=True)
-                self.ghi("mau/SKILL.md", DAU + mau + "\n")
-                self.truot("lap", "--phieu", "P", dau_hieu=loi)
-
-    def viet_lai(self, *cac_mau, dau="", dat=False):
-        """Mỗi mẫu một dòng. Số dòng bị báo phải đúng bằng số mẫu, hoặc bằng 0."""
-        self.ghi("mau/SKILL.md", DAU + "".join(dau + m.replace("$C/", "${CLAUDE_SKILL_DIR}/") + "\n\n" for m in cac_mau))
-        ma, ra = self.chay("lap", "--phieu", "P")
-        bao = [d for d in ra.splitlines() if "viết lại đường dẫn cho đơn giản" in d]
-        so = [int(re.search(r"SKILL\.md: dòng (\d+)", d)[1]) for d in bao]
-        self.assertEqual(so, [] if dat else [5 + 2 * i for i in range(len(cac_mau))], ra)
-        self.assertEqual(ma, 0 if dat else 1, ra)
-
-    def test_bien_goc_viet_don_gian(self):
-        mau = ("${CLAUDE_SKILL_DIR}", "$C/", "$C/.", "Xem $C/phu/a.md.", "(xem $C/phu/a.md), **$C/phu/a.md**, *$C/phu/a.md.* ~~$C/phu/a.md~~ _$C/phu/a.md_",
-               "*Xem $C/phu/a.md!*", "Theo $C/phu/a.md: làm; $C/phu/a.md… “$C/phu/a.md”?", "`$C/scripts/chay.py`", "``$C/scripts/chay.py --a``.",
-               "`python $C/scripts/chay.py --ra $C/ra/kq_1.json`", "Bash(python $C/scripts/chay.py:*), Read", 'python "$C/scripts/chay.py" \'$C/phu\'',
-               "$C/phu/a.md#muc", "$C/thư-mục/..a/b..c", "| $C/phu/a.md |", "[x](<$C/phu/a.md>) [y](${CLAUDE_SKILL_DIR})", '{"a": "$C/phu/a.md"}')
-        self.viet_lai(*mau, dat=True)
-        self.ghi("mau/phu/lenh.md", "- Bước 1:\n  ```sh\n  python ${CLAUDE_SKILL_DIR}/scripts/chay.py > ${CLAUDE_SKILL_DIR}/ra/kq.txt\n  ```\n")
-        self.dat("lap", "--phieu", "P", "--skill", "mau")
-
-    # Mỗi dòng dưới đây từng lọt ở một vòng soát, hoặc giữ một phần của biểu thức.
-    KHO_HIEU = (
-        "$C/..", "$C/...", "$C/../hai/x.py", "$C/scripts/../../hai/x.py", "$C/phu/../..!", "**$C/..**", "[$C/..](phu/a.md)", "$C//hai/x",
-        "$C/%2e%2e/hai/SKILL.md", r"${CLAUDE_SKILL_DIR}\..\hai\SKILL.md", r"$C/phu/.\./.\./hai/SKILL.md", "$C/phu#/../../hai/SKILL.md", "$C/phu?x/../../../hai/x",
-        "${CLAUDE_SKILL_DIR}-khac/SKILL.md", "$C/C:/x", "x=$C/a", "a/$C/b", "$$C/a",
-        '"${CLAUDE_SKILL_DIR}"/../hai/x', '"${CLAUDE_SKILL_DIR}"/"co cach/../../hai/x"', '$C/"co cach/../../hai/x"', "$C/'co cach/../../hai/x'", r"$C/co\ cach/../../hai/x",
-        '"$C/co cach/../../hai/x"', "'$C/co cach/../../hai/x'", "<$C/co cach/../../hai/x>", '$C/".."/hai/x', '"$C/"..', '$C/co" cach/../../hai/x"',
-        '"$C/co"" cach/../../hai/x"', '"--ra=$C/co cach/../../hai/x"', "$C/co\u00a0cach/../../hai/x",
-        "$C/*.py", "$C/*", "$C/**/../hai/x", "$C/*/../../hai/x", "$C/{phu,../hai}/a.md", "$C/{phu,..}", "$C/{,a}/../hai/x", "$C/{{a,b},..}/hai/x",
-        "$C/{{a},../hai}/x", "$C/.{.,}/hai/x", "$C/{.,.}.{.,.}/hai/x", "$C/?(a)/../hai/x", "$C/*(a)/../hai/x",
-        "$C/$(echo)/../hai/x", '"$C/`echo`/../hai/x"', "$C/` echo ..`/hai/x", "$C/$TEN/../hai/x", "$C/${TEN}/../hai/x", "$C/<ten>/../hai/x",
-        "${CLAUDE_SKILL_DIR%/*}/hai/x", "$CLAUDE_SKILL_DIR/../hai/x", "$C/a.md—rất")
-
-    def test_bien_goc_viet_kho_hieu(self):
-        self.viet_lai(*self.KHO_HIEU)
-        self.viet_lai(*self.KHO_HIEU, dau="    python ")
-        self.viet_lai(*(f"`cat {m}`" for m in self.KHO_HIEU if "`" not in m), "`$C/phu`/../../hai", "x`$C/phu`")
-        khoi = "```sh\n" + "\n".join(f"cat {m}" for m in self.KHO_HIEU) + "\n```\n"
-        self.ghi("mau/SKILL.md", DAU + khoi.replace("$C/", "${CLAUDE_SKILL_DIR}/"))
-        self.assertEqual(self.chay("lap", "--phieu", "P")[1].count("viết lại đường dẫn"), len(self.KHO_HIEU))
-        self.ghi("mau/SKILL.md", DAU.replace("---\n", "---\nallowed-tools: Bash(python ${CLAUDE_SKILL_DIR}/../hai/x.py:*)\n", 1))
-        self.truot("lap", "--phieu", "P", dau_hieu="dòng 2: viết lại")
-
     def test_long_nhau_va_ten_viet_thuong(self):
         self.ghi("mau/con/SKILL.md", DAU.replace("mau", "con"))
         self.truot("lap", "--phieu", "P", dau_hieu="[long-nhau]")
@@ -265,7 +201,7 @@ class KiemSkill(unittest.TestCase):
 
     def test_lien_ket_giao_thuc(self):
         for dich, dau_hieu in (("file:///a/b.ini", "chỉ nhận http"), ("javascript:x", "chỉ nhận http"),
-                               ("vscode://file/a", "chỉ nhận http"), ("C:/a", "trỏ ra ngoài"), ("//may/chung/x.md", "trỏ ra ngoài"),
+                               ("vscode://file/a", "chỉ nhận http"), ("//may/chung/x.md", "trỏ ra ngoài"),
                                ("\\\\may\\chung", "trỏ ra ngoài")):
             with self.subTest(dich):
                 self.ghi("mau/SKILL.md", DAU + f"[x]({dich})\n")

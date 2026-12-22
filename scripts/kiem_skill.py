@@ -184,41 +184,22 @@ def kiem_frontmatter(ten_skill, chu):
             yield "frontmatter", "name phải trùng tên thư mục và chỉ gồm a-z, 0-9, gạch nối đơn"
 
 
-GOC_CLAUDE = "${CLAUDE_SKILL_DIR}"
-MAU_LIEN_KET = re.compile(r"\]\(\s*(<[^>\n]*>|[^\s()]+)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)", re.M)
-# Chỉ nhận một dạng viết: các đoạn chữ, số, "-", "_", "." ngăn bằng "/", không đoạn nào toàn dấu chấm, cuối có thể có #mục.
-DUONG_DAN = re.escape(GOC_CLAUDE) + r"(?:/(?!\.+(?![\w.-]))[\w.-]+)*(?:/(?!\*))?(?:#[\w-]*)?"
-# Nháy phải bọc trọn đường dẫn. Sau đường dẫn chỉ được là dấu câu, dấu Markdown rồi hết từ.
-VIET_DON_GIAN = re.compile(
-    rf"""(?:"{DUONG_DAN}"|'{DUONG_DAN}'|<{DUONG_DAN}>|(?<![^ \t\r\n(\[*~_|“]){DUONG_DAN})"""
-    r"[)>\]}*~”|,;:!?…]*\.?(?=[ \t\r\n]|\Z)")
-MA_TRONG_DONG = re.compile(r"(?<![^ \t\r\n(\[*~_|“])(`+)([^`\n]+)\1(?![\w/])")
-
-
-def kiem_bien_goc(ten_tep, chu):
-    """Không hiểu thay shell: biến gốc skill không viết đúng dạng đơn giản thì báo, ở văn xuôi lẫn trong mã."""
-    con_lai = VIET_DON_GIAN.sub("", MA_TRONG_DONG.sub(r" \2 ", chu))
-    for so, dong in enumerate(con_lai.split("\n"), 1):
-        if re.search(r"\$\{?CLAUDE_SKILL_DIR", dong):
-            yield "duong-dan", f"{ten_tep}: dòng {so}: viết lại đường dẫn cho đơn giản: {dong.strip()}"
-
-
 def kiem_lien_ket(ten_tep, chu, tep_skill):
     chu = re.sub(r"^(`{3,}|~{3,}).*?^\1", "", chu, flags=re.S | re.M)
     chu = re.sub(r"`[^`\n]*`", "", chu)
-    for d in ((a or b).strip("<>") for a, b in MAU_LIEN_KET.findall(chu)):
+    dich = re.findall(r"\]\(\s*(<[^>\n]*>|[^\s()]+)", chu) + re.findall(r"^ {0,3}\[[^\]\n]+\]:\s*(\S+)", chu, re.M)
+    for d in dich:
+        d = d.strip("<>")
         if d.startswith("#") or re.match(r"(?:https?://|mailto:)", d, re.I):
             continue
         if re.match(r"[a-z][a-z0-9+.-]+:", d, re.I):
             yield "lien-ket", f"{ten_tep}: chỉ nhận http, https, mailto: {d}"
             continue
         d = unquote(d.split("#")[0].split("?")[0]).replace("\\", "/")
-        tu_goc = d.startswith(GOC_CLAUDE)
-        phan = d.removeprefix(GOC_CLAUDE + "/")
-        that = posixpath.normpath(phan if tu_goc else posixpath.join(posixpath.dirname(ten_tep), phan))
-        if phan.startswith("/") or re.match(r"[A-Za-z]:", phan) or that.split("/")[0] == "..":
+        that = posixpath.normpath(posixpath.join(posixpath.dirname(ten_tep), d))
+        if d.startswith("/") or re.match(r"[A-Za-z]:", d) or that.split("/")[0] == "..":
             yield "lien-ket", f"{ten_tep}: trỏ ra ngoài skill: {d}"
-        elif that not in (".", GOC_CLAUDE) and that not in tep_skill and not any(t.startswith(that + "/") for t in tep_skill):
+        elif that != "." and that not in tep_skill and not any(t.startswith(that + "/") for t in tep_skill):
             yield "lien-ket", f"{ten_tep}: không có {d} (phân biệt hoa thường)"
 
 
@@ -243,7 +224,6 @@ def kiem_noi_dung(ten_skill, tep_skill):
             yield from kiem_frontmatter(ten_skill, chu)
         if ten.lower().endswith(".md"):
             yield from kiem_lien_ket(ten, chu, tep_skill)
-            yield from kiem_bien_goc(ten, chu)
 
 
 def ghi_chuan(skill):
