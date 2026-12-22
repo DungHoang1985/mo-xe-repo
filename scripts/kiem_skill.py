@@ -186,76 +186,40 @@ def kiem_frontmatter(ten_skill, chu):
 
 GOC_CLAUDE = "${CLAUDE_SKILL_DIR}"
 MAU_LIEN_KET = re.compile(r"\]\(\s*(<[^>\n]*>|[^\s()]+)|^ {0,3}\[[^\]\n]+\]:\s*(<[^>\n]*>|\S+)", re.M)
-# Biến gốc skill đứng trong chữ hoặc câu lệnh. Dấu nháy có thể mở trước biến, hoặc đóng ngay sau biến như "$X"/tệp.
-BIEN_GOC = re.compile(r"""(["']?)""" + re.escape(GOC_CLAUDE) + r"""["']?(?=[/\\])""")
-CHO_TRONG = r"\$?\{[^{}\s]*\}|<[^<>/\s]+>|\$\w+"  # {tên}, {a,b}, ${BIẾN}, <tên>, $BIẾN
-DUONG_DAN = re.compile(rf"""(?:{CHO_TRONG}|[^\s`"'“”‘’«»<>()[\]{{}},;|])*""")
-DAU_CUOI = re.compile(r"(?:[.!?…]|(?<=[^/*])\*{2,})+$")  # dấu hết câu và dấu in đậm; "thư-mục/**" là mẫu nên giữ
+# Chỉ nhận một dạng viết: các đoạn chữ, số, "-", "_", "." ngăn bằng "/", không đoạn nào toàn dấu chấm, cuối có thể có #mục.
+DUONG_DAN = re.escape(GOC_CLAUDE) + r"(?:/(?!\.+(?![\w.-]))[\w.-]+)*(?:/(?!\*))?(?:#[\w-]*)?"
+# Nháy phải bọc trọn đường dẫn. Sau đường dẫn chỉ được là dấu câu, dấu Markdown rồi hết từ.
+VIET_DON_GIAN = re.compile(
+    rf"""(?:"{DUONG_DAN}"|'{DUONG_DAN}'|<{DUONG_DAN}>|(?<![^ \t\r\n(\[*~_|“]){DUONG_DAN})"""
+    r"[)>\]}*~”|,;:!?…]*\.?(?=[ \t\r\n]|\Z)")
+MA_TRONG_DONG = re.compile(r"(?<![^ \t\r\n(\[*~_|“])(`+)([^`\n]+)\1(?![\w/])")
 
 
-def ra_ngoai(phan):
-    """Phần sau gốc skill có đi ra ngoài gốc không. Chỗ trống và ** có thể rỗng nên không được tính là một cấp."""
-    phan = phan.replace("\\", "/")
-    if phan.startswith("/") or re.match(r"[A-Za-z]:(?!\*)", phan) or re.search(r"\{(?:[^{}]*[,/])?\.\.[,/}]", phan):
-        return True
-    while (gon := re.sub(r"\{[^{}]+\}", "{}", phan)) != phan:
-        phan = gon
-    cap = [re.sub(r"\$?\{\}|\$\w+|<[^<>]*>", "", c) for c in phan.split("/")]
-    # ".." dính dấu câu, như ở cuối câu, vẫn là "..".
-    cap = [".." if re.match(r"\.\.+(?![^\W_])", c) else "" if c == "**" else c for c in cap]
-    return posixpath.normpath("/".join(cap).lstrip("/")).split("/")[0] == ".."
-
-
-def co_trong_skill(duong_dan, tep_skill):
-    that = posixpath.normpath(duong_dan)
-    return that == "." or that in tep_skill or any(t.startswith(that + "/") for t in tep_skill)
-
-
-def tim_bien_goc(chu):
-    """Sinh (dấu đứng trước, cả đoạn trong nháy hoặc rỗng, phần sau biến tới hết dòng)."""
-    for m in BIEN_GOC.finditer(chu):
-        sau = re.compile(r"[^\n]*").match(chu, m.end() + 1)[0]
-        trong_nhay = m[1] and m[0][-1] == "}" and m[1] in sau
-        yield chu[max(m.start() - 1, 0):m.start()], sau.split(m[1], 1)[0] if trong_nhay else "", sau
-
-
-def kiem_bien_goc(ten_tep, chu, van_xuoi, tep_skill):
-    """Ra ngoài gốc thì chặn ở mọi chỗ, kể cả câu lệnh và khối mã. Thiếu tệp thì chỉ xét trong văn xuôi: câu lệnh hay
-    nhắc tới tệp sẽ sinh ra lúc chạy."""
-    for _, ca_doan, sau in tim_bien_goc(chu):
-        dai = re.match(r"[^\s`]*", sau)[0]
-        if any(ra_ngoai(unquote(re.sub("[\"']", "", x))) for x in (dai, ca_doan)):
-            yield "lien-ket", f"{ten_tep}: trỏ ra ngoài skill: {GOC_CLAUDE}/{ca_doan or dai}"
-    for truoc, ca_doan, sau in tim_bien_goc(van_xuoi):
-        d = DAU_CUOI.sub("", DUONG_DAN.match(sau)[0].split(":")[0])
-        if truoc == "*":
-            d = re.sub(r"(?<=[^/*])\*$", "", d)  # chữ nghiêng
-        if re.search(r"[*?{$<]", re.sub(r"[#?].*", "", d)) or ra_ngoai(unquote(d)):
-            continue
-        if not any(co_trong_skill(unquote(x).replace("\\", "/"), tep_skill) for x in (d, re.split("[#?]", d)[0], ca_doan or d)):
-            yield "lien-ket", f"{ten_tep}: không có {GOC_CLAUDE}/{d} (phân biệt hoa thường)"
+def kiem_bien_goc(ten_tep, chu):
+    """Không hiểu thay shell: biến gốc skill không viết đúng dạng đơn giản thì báo, ở văn xuôi lẫn trong mã."""
+    con_lai = VIET_DON_GIAN.sub("", MA_TRONG_DONG.sub(r" \2 ", chu))
+    for so, dong in enumerate(con_lai.split("\n"), 1):
+        if re.search(r"\$\{?CLAUDE_SKILL_DIR", dong):
+            yield "duong-dan", f"{ten_tep}: dòng {so}: viết lại đường dẫn cho đơn giản: {dong.strip()}"
 
 
 def kiem_lien_ket(ten_tep, chu, tep_skill):
-    van_xuoi = re.sub(r"^(`{3,}|~{3,}).*?^\1", "", chu, flags=re.S | re.M)
-    # Mã trong dòng bị bỏ, trừ khi cả đoạn chỉ là một đường dẫn từ gốc skill.
-    van_xuoi = re.sub(r"`([^`\n]*)`", lambda m: f" {m[1]} " if re.fullmatch(re.escape(GOC_CLAUDE) + r"[/\\]\S*", m[1]) else "", van_xuoi)
-    for lien, tham_chieu in MAU_LIEN_KET.findall(van_xuoi):
-        d = (lien or tham_chieu).strip("<>")
+    chu = re.sub(r"^(`{3,}|~{3,}).*?^\1", "", chu, flags=re.S | re.M)
+    chu = re.sub(r"`[^`\n]*`", "", chu)
+    for d in ((a or b).strip("<>") for a, b in MAU_LIEN_KET.findall(chu)):
         if d.startswith("#") or re.match(r"(?:https?://|mailto:)", d, re.I):
             continue
         if re.match(r"[a-z][a-z0-9+.-]+:", d, re.I):
             yield "lien-ket", f"{ten_tep}: chỉ nhận http, https, mailto: {d}"
             continue
         d = unquote(d.split("#")[0].split("?")[0]).replace("\\", "/")
-        tu_goc = d == GOC_CLAUDE or d.startswith(GOC_CLAUDE + "/")
-        phan = d[len(GOC_CLAUDE) + 1:] if tu_goc else d
-        that = phan if tu_goc else posixpath.join(posixpath.dirname(ten_tep), phan)
-        if phan.startswith("/") or re.match(r"[A-Za-z]:", phan) or posixpath.normpath(that).split("/")[0] == "..":
+        tu_goc = d.startswith(GOC_CLAUDE)
+        phan = d.removeprefix(GOC_CLAUDE + "/")
+        that = posixpath.normpath(phan if tu_goc else posixpath.join(posixpath.dirname(ten_tep), phan))
+        if phan.startswith("/") or re.match(r"[A-Za-z]:", phan) or that.split("/")[0] == "..":
             yield "lien-ket", f"{ten_tep}: trỏ ra ngoài skill: {d}"
-        elif not co_trong_skill(that, tep_skill):
+        elif that not in (".", GOC_CLAUDE) and that not in tep_skill and not any(t.startswith(that + "/") for t in tep_skill):
             yield "lien-ket", f"{ten_tep}: không có {d} (phân biệt hoa thường)"
-    yield from kiem_bien_goc(ten_tep, chu, MAU_LIEN_KET.sub(" ", van_xuoi), tep_skill)
 
 
 def kiem_noi_dung(ten_skill, tep_skill):
@@ -278,7 +242,8 @@ def kiem_noi_dung(ten_skill, tep_skill):
         if ten == "SKILL.md":
             yield from kiem_frontmatter(ten_skill, chu)
         if ten.lower().endswith(".md"):
-            yield from dict.fromkeys(kiem_lien_ket(ten, chu, tep_skill))
+            yield from kiem_lien_ket(ten, chu, tep_skill)
+            yield from kiem_bien_goc(ten, chu)
 
 
 def ghi_chuan(skill):
