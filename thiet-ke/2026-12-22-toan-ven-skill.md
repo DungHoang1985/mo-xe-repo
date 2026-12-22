@@ -102,7 +102,7 @@ Claude Code bỏ qua trường lạ mà không báo lỗi, nên gõ sai một t�
 
 Danh sách trường lấy từ tài liệu chính thức, đọc ngày 22/12/2026, khi máy chạy Claude Code 2.1.354: [skill và command](https://code.claude.com/docs/en/skills#frontmatter-reference), [agent](https://code.claude.com/docs/en/sub-agents#frontmatter-reference), [rule](https://code.claude.com/docs/en/memory#rule-frontmatter-reference). Tài liệu đổi thì phải sửa bảng `TRUONG` trong script. NHẮC không đổi mã thoát.
 
-`do-mo-ta <gốc-skill>` cộng số ký tự `description` và `when_to_use` của các skill mà Claude tự gọi được, rồi nêu năm skill dài nhất. Lệnh chỉ đo, không có ngưỡng. Skill gọi tay không được cộng vì mô tả của nó không vào ngữ cảnh. Thư mục ẩn được ghi riêng. Skill không đọc được hoặc nằm sau liên kết thì được nêu tên, và mã thoát là 2 vì tổng chưa đủ.
+`do-mo-ta <gốc-skill>` cộng số ký tự `description` và `when_to_use` của các skill mà Claude tự gọi được, rồi nêu năm skill dài nhất. Lệnh chỉ đo, không có ngưỡng. Skill gọi tay không được cộng vì mô tả của nó không vào ngữ cảnh. Thư mục ẩn được ghi riêng. Skill không đọc được hoặc nằm sau liên kết thì được nêu tên, và mã thoát là 2 vì tổng chưa đủ. Mô tả viết bằng khối `|` hoặc `>` chỉ được đo khi là một đoạn liền, thụt lề đều, không có dòng trống hay chú thích; số đo không tính dấu xuống dòng cuối khối.
 
 ### Chạy trên máy, vì kho riêng tư không có Actions
 

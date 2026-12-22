@@ -181,6 +181,41 @@ class KiemSkill(unittest.TestCase):
         self.khai()
         self.khai("disable-model-invocation: 1", "user-invocable: 0", ten="commands/a.md", loi=["kich-hoat-chet"])
 
+    def test_co_bat_tat_khong_doc_chac(self):
+        self.khai("disable-model-invocation: [true]", "user-invocable: false", nhac=["khong-doc-duoc"])
+        for gt in (" [true, true]", " []", "", " null", " ~", "\n  - true", "\n- true", ' "[true]"', " >-\n  true\n # note"):
+            self.khai("disable-model-invocation:" + gt, "user-invocable: false", nhac=["khong-doc-duoc"])
+        self.khai("user-invocable: [bad", nhac=["khong-doc-duoc"])
+        self.khai("disable-model-invocation: false", "user-invocable: [bad", nhac=["khong-doc-duoc"])
+        self.khai("disable-model-invocation: [bad", "user-invocable: [bad", nhac=["khong-doc-duoc"] * 2)
+        self.khai("disable-model-invocation: true", "# ghi chú", "", 'user-invocable: "false"', loi=["kich-hoat-chet"])
+
+    def test_khai_bao_khong_phai_utf8(self):
+        self.ghi("commands/a.md", b"---\ndescription: a\xffc\n---\n")
+        self.assertIn("NHẮC [khong-doc-duoc] commands/a.md: không phải UTF-8", self.dat("lap", "--phieu", "P"))
+        self.ghi("mau/SKILL.md", DAU.encode() + b"\xff")  # skill đã có LỖI utf-8 thì không nhắc trùng
+        ma, ra = self.chay("kiem")
+        self.assertEqual((ma, ra.count("NHẮC ["), ra.count("LỖI [utf-8]")), (1, 1, 1), ra)
+
+    def test_do_mo_ta_khong_doc_chac(self):
+        self.ghi("tot/SKILL.md", "---\nname: tot\ndescription: abcd\n---\n")
+        self.assertEqual(self.do()[0], 0)
+        dau = len("Làm việc mẫu.") + 4
+        for mo_ta in ("|-\n  ab\n\n  cd", ">-\n  abc\n # note", ">-\n  abc\n# note", ">-\n  abc\n  # note", "|\n  ab\n    cd", ">-\n  ab \n  cd", "|\n\n  ab",
+                      ">-", ">+\n  ab\n", "[abc, def]", "[abc]", '["abc"]', "[]", "", "null", "~", '""', "\n  - abc", "\n- abc", "abc\n\n\n  def",
+                      "abc\nwhen_to_use: [d]", "abc\nwhen_to_use:", b"a\xffc"):
+            with self.subTest(mo_ta=mo_ta):
+                self.ghi("thu/SKILL.md", b"---\nname: thu\ndescription: " + (mo_ta if isinstance(mo_ta, bytes) else mo_ta.encode()) + b"\n---\n")
+                ma, ra = self.do()
+                self.assertEqual((ma, ra.count("KHÔNG ĐỌC ĐƯỢC, chưa tính: thu: ")), (2, 1), ra)
+                self.assertIn(f"{dau} ký tự mô tả của 2 skill", ra)
+        for mo_ta, so in (("|-\n  ab\n  cd", 5), (">\n  ab\n  cd", 5), ("ab\n  cd", 5), ("ab\n# note\n", 2), ('"[a, b]"', 6), ("'~'", 1), ('"a\n  # b"', 5)):
+            with self.subTest(mo_ta=mo_ta):
+                self.ghi("thu/SKILL.md", f"---\nname: thu\ndescription: {mo_ta}\nmodel: opus\n---\n")
+                ma, ra = self.do()
+                self.assertEqual(ma, 0, ra)
+                self.assertIn(f"{dau + so} ký tự mô tả của 3 skill", ra)
+
     def test_cong_cu_mo_toang(self):
         for gt in (" Bash", " Read, Bash(*)", " Read Write(*)", ' "Edit(*)"', " [Read, Bash]", "\n  - Read\n  - Bash(*)", "\n- Bash",
                    " Bash(git add *) Bash", " >-\n  Read\n  Bash", ' ["Read", "Bash"]', " Bash\n# chú thích"):
@@ -188,7 +223,7 @@ class KiemSkill(unittest.TestCase):
         for gt in (" Read Write Edit", " Bash(git add *) Bash(git status *)", " Bash(git:*), Read", " [Bash(ls *), Read]", "\n  - Bash(npm test)",
                    " BashOutput", " Bash(**)", ""):
             self.khai("allowed-tools:" + gt, "model: opus")
-        for gt in (' Bash("a (b)" *)', " ['Bash']", ' ["Bash", 1]', "\n# chú thích\n- Bash", " [Bash(a, b)]", "\n  # chú thích\n  - Bash", "\n  - Bash: x", " Bash # tạm", "\n  a: Bash", " &x Bash"):
+        for gt in (' Bash("a (b)" *)', " ['Bash']", ' ["Bash", 1]', "\n# chú thích\n- Bash", " [Bash(a, b)]", "\n  # chú thích\n  - Bash", "\n  - Bash: x", " Bash # tạm", "\n  a: Bash", " &x Bash", "\n  - Read\n    - Bash", " >-\n  Read\n # Bash"):
             self.khai("allowed-tools:" + gt, "model: opus", nhac=["khong-doc-duoc"])
 
     def test_do_mo_ta(self):

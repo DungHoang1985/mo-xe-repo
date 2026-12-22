@@ -214,14 +214,39 @@ class KhongDocDuoc(Exception):
     pass
 
 
+def tach_truong(dong, thay, khoa):
+    """Trả (phần sau dấu hai chấm, các dòng thô bên dưới cho tới khóa kế tiếp)."""
+    i = thay[khoa]
+    return dong[i].split(":", 1)[1].strip(), dong[i + 1:min((n for n in thay.values() if n > i), default=len(dong))]
+
+
+def doc_chuoi(dong, thay, khoa):
+    """Đọc một chuỗi. Danh sách, rỗng, null hay dạng nào không chắc thì KhongDocDuoc, không đoán."""
+    tho, khoi = tach_truong(dong, thay, khoa)
+    if tho[:1] in ("|", ">"):
+        # Chỉ nhận một đoạn liền, thụt lề đều. Dòng trống, chú thích, thụt sâu hơn đều làm đổi nội dung.
+        chac = len({len(d) - len(d.lstrip(" ")) for d in khoi}) == 1 and all(
+            d[:1] == " " and d == d.rstrip() and d.lstrip()[0] != "#" for d in khoi)
+    else:
+        while khoi and (not khoi[-1].strip() or khoi[-1][0] == "#"):
+            khoi = khoi[:-1]
+        chac = all(d[:1].isspace() and d.strip() for d in khoi)
+    chu, loi = gia_tri(dong, thay[khoa])
+    if not chac or loi or not chu or tho.lower() in ("null", "~"):
+        raise KhongDocDuoc(khoa)
+    return chu
+
+
 def doc_danh_sach(dong, thay, khoa):
-    """Đọc một trường thành danh sách chuỗi. Dạng nào không chắc thì KhongDocDuoc, không đoán."""
+    """Đọc allowed-tools, trường duy nhất ở đây được viết thành danh sách. Trả danh sách chuỗi."""
     if khoa not in thay:
         return []
-    i = thay[khoa]
-    tho = dong[i].split(":", 1)[1].strip()
-    khoi = [d.strip() for d in dong[i + 1:min((n for n in thay.values() if n > i), default=len(dong))] if d.strip()]
-    if not tho and khoi and all(d.startswith("- ") for d in khoi):
+    tho, khoi = tach_truong(dong, thay, khoa)
+    thut = {re.match(r"\s*", d)[0] for d in khoi if d.strip()}
+    khoi = [d.strip() for d in khoi if d.strip()]
+    if not tho and not khoi:
+        return []
+    if not tho and len(thut) == 1 and all(d.startswith("- ") for d in khoi):
         muc = [d[2:] for d in khoi]
     elif tho.startswith("["):
         ca_doan = " ".join([tho, *khoi])
@@ -234,10 +259,7 @@ def doc_danh_sach(dong, thay, khoa):
             raise KhongDocDuoc(khoa)
         muc = [x for x in ca_doan[1:-1].split(",") if x.strip()]
     else:
-        chu, loi = gia_tri(dong, i)
-        if loi or (not chu and khoi):
-            raise KhongDocDuoc(khoa)
-        return [chu] if chu else []
+        return [doc_chuoi(dong, thay, khoa)]
     doc = [gia_tri([f"x: {x}"], 0) for x in muc]
     if any(loi for _, loi in doc):
         raise KhongDocDuoc(khoa)
@@ -245,12 +267,12 @@ def doc_danh_sach(dong, thay, khoa):
 
 
 def doc_bat_tat(dong, thay, khoa, mac_dinh):
-    chu = doc_danh_sach(dong, thay, khoa)
-    if not chu:
+    if khoa not in thay:
         return mac_dinh
-    if len(chu) > 1 or chu[0].lower() not in BAT_TAT:
+    chu = doc_chuoi(dong, thay, khoa).lower()
+    if chu not in BAT_TAT:
         raise KhongDocDuoc(khoa)
-    return BAT_TAT[chu[0].lower()]
+    return BAT_TAT[chu]
 
 
 def kiem_khai_bao(loai, chu):
@@ -266,11 +288,14 @@ def kiem_khai_bao(loai, chu):
         yield False, "truong-la", f"{khoa} không phải trường của {loai}, sẽ bị bỏ qua" + (f"; gần giống {gan[0]}" if gan else "")
     if loai not in ("skill", "commands"):
         return
-    try:
-        if doc_bat_tat(dong, thay, "disable-model-invocation", False) and not doc_bat_tat(dong, thay, "user-invocable", True):
-            yield True, "kich-hoat-chet", "disable-model-invocation bật và user-invocable tắt: không ai gọi được"
-    except KhongDocDuoc as l:
-        yield False, "khong-doc-duoc", str(l)
+    co = {}
+    for khoa, mac_dinh in (("disable-model-invocation", False), ("user-invocable", True)):
+        try:
+            co[khoa] = doc_bat_tat(dong, thay, khoa, mac_dinh)
+        except KhongDocDuoc as l:
+            yield False, "khong-doc-duoc", str(l)
+    if co == {"disable-model-invocation": True, "user-invocable": False}:
+        yield True, "kich-hoat-chet", "disable-model-invocation bật và user-invocable tắt: không ai gọi được"
     try:
         muc = doc_danh_sach(dong, thay, "allowed-tools")
         if any(MOT_CONG_CU.sub("", x).strip(" ,") for x in muc):
@@ -287,7 +312,11 @@ def kiem_khai_bao_ca_goc(tep, cac_skill):
     can += [(t, t.split("/")[0]) for t in sorted(tep) if t.split("/")[0] in ("commands", "agents", "rules") and t.endswith(".md")
             and not any(t.startswith(d + "/") for d in cac_skill)]
     for ten, loai in can:
-        for la_loi, ma, chu in kiem_khai_bao(loai, tep[ten].decode("utf-8", "replace")):
+        try:
+            khai_bao = list(kiem_khai_bao(loai, tep[ten].decode("utf-8")))
+        except UnicodeDecodeError:  # với skill, kiem_noi_dung đã báo LỖI utf-8
+            khai_bao = [] if loai == "skill" else [(False, "khong-doc-duoc", "không phải UTF-8")]
+        for la_loi, ma, chu in khai_bao:
             yield la_loi, ma, f"{ten}: {chu}"
 
 
@@ -295,14 +324,16 @@ def do_mo_ta(cac_skill):
     """Trả ({skill tự kích hoạt: số ký tự description và when_to_use}, [skill không đọc được])."""
     do, hong = {}, []
     for ten, tep_skill in cac_skill.items():
-        dong, thay, loi = doc_frontmatter(tep_skill["SKILL.md"].decode("utf-8", "replace"))
         try:
+            dong, thay, loi = doc_frontmatter(tep_skill["SKILL.md"].decode("utf-8"))
             if loi or "description" not in thay:
                 raise KhongDocDuoc("; ".join(loi) or "thiếu description")
             if not doc_bat_tat(dong, thay, "disable-model-invocation", False):
-                do[ten] = sum(len(x) for khoa in ("description", "when_to_use") for x in doc_danh_sach(dong, thay, khoa))
+                do[ten] = sum(len(doc_chuoi(dong, thay, khoa)) for khoa in ("description", "when_to_use") if khoa in thay)
         except KhongDocDuoc as l:
             hong.append(f"{ten}: {l}")
+        except UnicodeDecodeError:
+            hong.append(f"{ten}: không phải UTF-8")
     return do, hong
 
 
