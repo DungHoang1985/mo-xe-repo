@@ -84,7 +84,7 @@ python -I scripts/kiem_skill.py lap  <gốc-skill> --ban-ke <tệp.json> --phieu
 | `ky-tu-an` | Ký tự ẩn trong mọi tệp chữ và trong tên tệp. Xét theo phân loại Unicode chứ không theo danh sách mã; emoji ghép đúng cách, ba cờ vùng chuẩn và chữ Việt tổ hợp vẫn qua |
 | `utf-8` | Tệp chữ không phải UTF-8 |
 | `frontmatter` | Thiếu dấu mở hoặc đóng, thiếu hay trùng khóa, `name` khác tên thư mục, quá 64 và 1.024 ký tự ([specification.mdx:59–94](https://github.com/agentskills/agentskills/blob/83021e2be457a9b6679148719c1f6074f0ad975e/docs/specification.mdx#L59-L94)), dấu hai chấm không đặt trong nháy |
-| `lien-ket` | Liên kết Markdown tới tệp không có, sai hoa thường, hoặc ra ngoài skill. Giao thức chỉ nhận http, https, mailto |
+| `lien-ket` | Liên kết Markdown tới tệp không có, sai hoa thường, hoặc ra ngoài skill; đường dẫn từ `${CLAUDE_SKILL_DIR}` cũng vậy. Giao thức chỉ nhận http, https, mailto |
 | `lien-ket-tuong-trung` | Symlink hoặc junction bên trong gốc skill |
 | `git-trong-skill`, `bo-dem` | Thư mục `.git` bên trong skill; tệp không phải `.pyc` nằm trong `__pycache__` |
 | `long-nhau`, `ten-tep` | Skill nằm trong skill khác, tên `skill.md` viết thường |
@@ -115,7 +115,7 @@ Script được chép vào kho tri thức kèm commit nguồn. Mã băm tính tr
 - **Khoảng giữa hai lần chạy.** Sửa đổi qua junction có tác dụng cho tới lần kiểm kế tiếp.
 - **Nội dung tệp `.pyc` trong `__pycache__`.** Không băm vì Python tự sinh ra khi chạy skill. Script in lưu ý để người dùng xóa, và chặn mọi thứ khác nằm ở đó.
 - **Tệp ngoài thư mục skill** mà skill gọi tới, và nội dung tải từ mạng lúc chạy.
-- **Biến trong liên kết.** `${CLAUDE_SKILL_DIR}/tệp.md` bị báo là liên kết hỏng vì script không thay biến.
+- **Tệp thiếu trong câu lệnh.** `${CLAUDE_SKILL_DIR}/…` được giải từ gốc skill. Đường ra ngoài gốc bị chặn ở mọi chỗ, kể cả câu lệnh và khối mã. Tệp thiếu chỉ được báo ở liên kết và văn xuôi, vì câu lệnh hay nhắc tệp sinh ra lúc chạy; mẫu có `*`, `{…}` cũng chỉ xét việc ra ngoài. Không giải các biến khác.
 - **Skill có chữ Ả Rập hoặc Ba Tư.** Ký tự định hướng và ký tự nối dùng hợp lệ ở đó vẫn bị báo là ẩn.
 - **YAML đầy đủ.** Script chỉ hiểu phần `name`, `description` và khóa cấp một. Chưa đối chiếu với bộ đọc thật của Claude Code.
 - **Ký tự trông giống nhau**, như chữ a Latin và Kirin.

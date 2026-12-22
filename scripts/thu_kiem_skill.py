@@ -168,6 +168,54 @@ class KiemSkill(unittest.TestCase):
                 self.ghi("mau/SKILL.md", DAU + mau + "\n")
                 self.truot("lap", "--phieu", "P", dau_hieu=loi)
 
+    def bien_goc(self, mau, dau_hieu=None):
+        """Không có dấu hiệu thì phải đạt. Skill bên cạnh có thật, để đường ra ngoài không trượt chỉ vì thiếu tệp."""
+        self.ghi("hai/SKILL.md", DAU.replace("mau", "hai"))
+        with self.subTest(mau=mau):
+            self.ban_ke.unlink(missing_ok=True)
+            self.ghi("mau/SKILL.md", (mau if mau.startswith("---") else DAU + mau).replace("$C", "${CLAUDE_SKILL_DIR}") + "\n")
+            if dau_hieu:
+                self.truot("lap", "--phieu", "P", dau_hieu=dau_hieu)
+            else:
+                self.dat("lap", "--phieu", "P")
+
+    def test_bien_goc_ra_ngoai_trong_ma(self):
+        for mau in ("Chạy `python $C/../hai/x.py`.", "Chạy `python $C/scripts/../../hai/x.py --a`.", "`Bash(python $C/../hai/x.py:*)`",
+                    "```sh\npython $C/../hai/x.py\n```", "~~~\ncat $C\\..\\hai\\SKILL.md\n~~~", "- a\n  ```sh\n  cat $C/../hai/x.py\n  ```",
+                    '```sh\ncat "$C"/../hai/SKILL.md\n```', '`cat "$C/co cach/../../hai/x.py"`', "`cat $C/%2e%2e/hai/SKILL.md`",
+                    "---\nname: mau\ndescription: x\nallowed-tools: Bash(python $C/../hai/x.py:*)\n---"):
+            self.bien_goc(mau, "trỏ ra ngoài skill")
+
+    def test_bien_goc_ra_ngoai_o_cuoi_cau(self):
+        for mau in ("$C/..", "Xem $C/...", "Xem $C/.., rồi", "(xem $C/..)", "**$C/..**", "`$C/..`", "Xem $C/phu/../..!", "[$C/..](phu/a.md)"):
+            self.bien_goc(mau, "trỏ ra ngoài skill")
+
+    def test_bien_goc_ra_ngoai_sau_dau_thang(self):
+        for mau in ("Xem $C/phu#/../../hai/SKILL.md", "`$C/phu?x/../../../hai/SKILL.md`"):
+            self.bien_goc(mau, "trỏ ra ngoài skill")
+
+    def test_bien_goc_ra_ngoai_trong_mau(self):
+        for mau in ("$C/../*.py", "`$C/*/../../hai/*.md`", "$C/**/../hai/x.md", "$C/{phu,../hai}/a.md", "$C/{phu,..}", "$C/{,a}/../hai/x.md",
+                    "$C/<ten>/../../hai", "$C/$TEN/../../hai"):
+            self.bien_goc(mau, "trỏ ra ngoài skill")
+
+    def test_bien_goc_dung_khong_bi_chan_oan(self):
+        for mau in ("Xem **$C/phu/a.md** và *$C/phu/a.md*.", "**Xem $C/phu/a.md**.", "Theo $C/phu/a.md: làm.", "Đọc $C/phu/a.md!", "Đọc $C/phu/a.md…",
+                    "Có $C/phu/a.md?", "a|$C/phu/a.md|b", "Dòng $C/scripts/chay.py:12.", "“$C/phu/a.md”", "<code>$C/phu/a.md</code>",
+                    "Chạy $C/scripts/*.py, $C/phu/**, $C/scripts/ch*.", "Ghi $C/ra/{ten}.json, $C/{a,b}.md, $C/ra/<ngày>.md, $C/ra/$TEN.md",
+                    "$C/ra-{ngay}/../phu/a.md", '`python "$C"/scripts/chay.py --ra $C/ra/kq.json`', "```sh\npython $C/scripts/chay.py > $C/kq.txt\n```",
+                    "[$C/phu/a.md](phu/a.md)", "[x](<$C/phu/a.md>)", "$C/phu/a.md#muc",
+                    "---\nname: mau\ndescription: x\nallowed-tools: Bash(python $C/scripts/chay.py:*), Read\n---"):
+            self.bien_goc(mau)
+        self.ghi("mau/phu/co cach.md", "x")
+        self.bien_goc('Xem "$C/phu/co cach.md" và [x](<$C/phu/co cach.md>).')
+
+    def test_bien_goc_thieu_tep_van_bi_chan(self):
+        for mau in ("**$C/thieu.md**", "*$C/thieu.md*", "$C/thieu.md:", "$C/thieu.md!", "a|$C/thieu.md|b", "$C/thieu.md#muc", '"$C/thieu.md"',
+                    '"$C"/thieu.md', "Đọc `$C/thieu.md`.",
+                    "---\nname: mau\ndescription: x\nallowed-tools: Bash(python $C/scripts/thieu.py:*)\n---"):
+            self.bien_goc(mau, "không có ${CLAUDE_SKILL_DIR}/")
+
     def test_long_nhau_va_ten_viet_thuong(self):
         self.ghi("mau/con/SKILL.md", DAU.replace("mau", "con"))
         self.truot("lap", "--phieu", "P", dau_hieu="[long-nhau]")
