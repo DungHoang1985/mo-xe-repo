@@ -45,7 +45,7 @@ Script lấy danh sách từ chỉ mục git, nên `node_modules` bị bỏ qua 
 | Nguồn thông tin | Cách kiểm |
 |---|---|
 | Tệp LICENSE, COPYING, UNLICENSE, thư mục `LICENSES` | Bỏ tiêu đề và dòng bản quyền ở đầu tệp, bỏ dấu câu thông thường và số thứ tự, rồi so SHA-256 toàn văn. Nhận UTF-8. Nhận Windows-1252 khi các byte ngoài ASCII chỉ nằm ở dòng bản quyền |
-| Dòng khai SPDX | Đọc cả tệp. Sau dòng 30 phải nằm trong chú thích, kể cả khối `/* */` không có dấu đầu dòng. Dấu mở nằm trong chuỗi như `"src/*.js"` hoặc sau `//` không tính, trừ khi dòng đó có thể là regex, `url(...)` không nháy, chữ JSX hay chuỗi nhiều dòng: không chắc thì coi là có mở khối; tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
+| Dòng khai SPDX | Đọc cả tệp. Dòng chỉ gồm khai báo SPDX, có thể kèm dấu chú thích, được tính ở bất kỳ đâu, kể cả trong chuỗi. Tài liệu chỉ xét 30 dòng đầu, ngoài khối mã. Tệp nhúng đơn lẻ chỉ được dùng khai báo trong 30 dòng đầu làm giấy phép. `OR` lấy vế tốt nhất, `AND` lấy vế xấu nhất, `WITH` chỉ nhận ngoại lệ LLVM và Swift, còn lại thì vàng |
 | `package.json`, `pyproject.toml`, `Cargo.toml` | Đọc trường giấy phép. Tệp ở gốc hoặc gói `private` được phép bỏ trống. Tệp được khai làm giấy phép chính bị so toàn văn dù tên là gì, kể cả AUTHORS hay NOTICE. Mẫu `license-files` được bỏ qua tệp tác giả và thông báo |
 | `package-lock.json` | Đọc giấy phép npm ghi sẵn cho từng phụ thuộc |
 | Thư mục `vendor`, `third_party`, `external`… | Mỗi thành phần ngay bên dưới phải có tệp giấy phép riêng, kể cả khi lồng nhau |
@@ -113,6 +113,7 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 - **Khai báo sai.** Gói ghi MIT trong manifest nhưng tệp giấy phép nói khác thì chỉ lộ ra nếu tệp đó nằm trong kho.
 - **Điều khoản nằm trong README hoặc trang web.** Cổng không đọc.
 - **Mệnh đề từ bốn từ trở xuống viết như một cái tên trong dòng bản quyền**, ví dụ “Cấm Bán Lại”. Tên giấy phép không có trong bảng nhận dạng, hoặc viết bằng chữ nhìn giống chữ Latin, cũng thuộc nhóm này. Một danh sách từ ngắn bắt được vài trường hợp nhưng không thể đủ. Người soát cần đọc các dòng `[lưu ý]` về bản quyền.
+- **Khai báo SPDX lẫn với mã trên cùng dòng**, hoặc có dấu chú thích ngoài nhóm `/ # * ; < ! % -`. Dòng đó không được nhận là khai báo.
 - **Khai báo SPDX nằm giữa tài liệu.** Tài liệu hay trích ví dụ, nên chỉ 30 dòng đầu được tính.
 - **Cách diễn đạt loại trừ AI chưa biết.** Vẫn bị chặn ở vàng vì lệch nguyên văn, nhưng người duyệt có thể không nhận ra.
 - **PR tự sửa cổng.** Workflow `pull_request` chạy bản nằm trong PR. Sửa script, chính sách hoặc workflow phải được người khác soát.
@@ -122,6 +123,7 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 | Phần bỏ | Lý do |
 |---|---|
 | Tìm chuỗi rồi cho qua | Đã thử và lọt MIT bị chèn điều khoản |
+| Đoán dòng SPDX nằm trong chú thích hay trong chuỗi | Đã thử ba vòng, vòng nào cũng lọt. Đoán đúng cần bộ phân tích riêng cho từng ngôn ngữ. Chuỗi có riêng một dòng SPDX sẽ bị báo, và được duyệt bằng ngoại lệ |
 | Chặn mọi tệp có chữ “Anthropic” | Chặn nhầm mã MIT của chính hãng đó |
 | Danh sách đường dẫn bỏ qua | Dễ thành lối đi vòng. Ngoại lệ gắn vân tay đủ dùng |
 | Cài phụ thuộc trong CI để lấy metadata | Chạy thêm mã ngoài trong bước kiểm. Khóa npm đã có sẵn giấy phép |

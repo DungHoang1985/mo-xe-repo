@@ -1,5 +1,7 @@
 """Phép thử cổng giấy phép. Chạy: python -I scripts/thu_kiem_giay_phep.py"""
 
+import importlib.util
+import itertools
 import json
 import subprocess
 import sys
@@ -270,71 +272,46 @@ class CongGiayPhep(unittest.TestCase):
         # Nhắc tới SPDX thì không phải khai báo.
         self.qua({"a.md": "x\n" * 40 + f"{SPDX}AGPL-3.0-only\n",
                   "b.md": f"# Hướng dẫn\n\n```c\n// {SPDX}AGPL-3.0-only\n```\n",
-                  "c.py": "x = 1\n" * 40 + f'MAU = "{SPDX}AGPL-3.0-only"\nMAU2 = """\n{SPDX}AGPL-3.0-only\n"""\n'})
+                  "c.py": "x = 1\n" * 40 + f'MAU = "{SPDX}AGPL-3.0-only"\n'})
 
-    def test_spdx_trong_khoi_chu_thich(self):
-        dem = "x();\n" * 34
-        self.truot({"a.js": f"{dem}/*\n  {SPDX}AGPL-3.0-only\n*/\n"}, "[vàng] CHẶN", "dòng 36")
-        self.truot({"a.ps1": f"{dem}<#\n  {SPDX}AGPL-3.0-only\n#>\n"}, "[vàng] CHẶN")
-        self.qua({"a.js": f"{dem}/* x */\nconst mau = `\n  {SPDX}AGPL-3.0-only\n`\n",
-                  "b.css": f"{dem}/*\n  {SPDX}MIT\n*/\n",
-                  "c.py": f'{dem}MAU = "src/**/*.py"\nX = """\n{SPDX}AGPL-3.0-only\n"""\n'})
+    # Dòng đứng trước khai báo trong một khối chú thích thật. Mỗi dòng từng làm một luật đoán chú thích để lọt.
+    TUNG_LOT = (
+        (".js", "/*"), (".js", "x(); /* don't"), (".js", 'x("/*"); /* "a"'), (".js", "x(); // xem /*\n/* a */ /*"), (".css", "// /*"),
+        (".ps1", "<#"), (".ps1", '$g = "C:\\"; <# "'), (".ps1", '$s = "hello `""; <# "'),
+        (".js", r"x = /https?:\/\//.test(u); /*"), (".js", "x = /[; //]/.test(u); /*"), (".js", r'x = /"/.test(u); /* "a"'),
+        (".scss", "a { b: url(https://example.com/x.png); } /*"), (".less", "  //example.com/x.png); /*"),
+        (".jsx", "<p>https://example.com</p> {/*"), (".tsx", "  xem; // b {/*"), (".jsx", "<p>\ndon't say {/* '"),
+        (".js", 'const s = `hello\n"`; const r = /"[//]/; /*'), (".js", 'const x = `a${`"` + /"[//]/ /*'),
+        (".js", "const s = \"hello \\\n'\"; const r = /'[//]/; /*"), (".js", "const x = `a ${`b` /* `"),
+        (".js", 'const s = `hello\n"`; /* "'), (".js", "const s = \"hello \\\n' \"; /* '"), (".css", ".a { --x: `; /* `"),
+        (".rs", "x: &'a str, /* '"), (".rs", 'let s = r"a\\"; /* "'), (".cpp", "int x = 1'000; /* '"),
+        (".cs", 'var s = @"a\\"; /* "'), (".go", "s := `a\\`; /* `"), (".vue", "/*"), (".lua", "--[["))
 
-    def test_mo_chu_thich_trong_chuoi(self):
-        dem = "x();\n" * 34
-        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
-        self.qua({f"{i}.js": f"{dem}{dong}\n{mau}" for i, dong in enumerate((
-            'const g = "src/**/*.js";', "const g = 'src/*.js';", "const g = `src/**/*.js`;", "// xem src/**/*.js", "// xem src/*.js",
-            'const g = "a\\"/*";', 'x(); /* a */ const g = "src/*.js";', "/* a\n b */ const g = 'src/*.js';"))}
-            | {"a.ps1": f'{dem}$g = "<#"\n{SPDX}AGPL-3.0-only\n'})
-        khoi = f"\n  {SPDX}AGPL-3.0-only\n*/\n"
-        for dong in ('const g = "src/**/*.js"; /*', "x(); /* don't", 'x("/*"); /* "a"', "don't(); /*", "/* a */ x(); /*"):
-            with self.subTest(dong):
-                self.truot({"a.js": dem + dong + khoi}, "[vàng] CHẶN", "dòng 36")
-        self.truot({"a.css": f"{dem}// /*{khoi}"}, "[vàng] CHẶN")
-        self.truot({"a.ps1": f'{dem}$g = "C:\\"; <# "\n{SPDX}AGPL-3.0-only\n#>\n'}, "[vàng] CHẶN")
+    def test_spdx_moi_mau_tung_lot(self):
+        tep = {f"{i}{duoi}": "x();\n" * 34 + f"{dong}\n  {SPDX}AGPL-3.0-only\n" for i, (duoi, dong) in enumerate(self.TUNG_LOT)}
+        self.truot(tep, f"chặn {len(tep)}.")
 
-    def test_dau_mo_khoi_trong_chu_thich_dong(self):
-        dem = "x();\n" * 34
-        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
-        self.qua({"a.js": f'{dem}x("//"); // xem /*\n{mau}',
-                  "b.js": f"{dem}/* a */ // xem /*\n{mau}"})
-        self.truot({"a.js": f'{dem}x("//"); /*\n  {SPDX}AGPL-3.0-only\n*/\n'},
-                   "[vàng] CHẶN", "dòng 36")
-        self.truot({"a.js": f"{dem}x(); // xem /*\n/* đóng ngay */\n/*\n  {SPDX}AGPL-3.0-only\n*/\n"},
-                   "[vàng] CHẶN", "dòng 38")
+    def test_spdx_khong_phu_thuoc_dong_xung_quanh(self):
+        """Tính đơn điệu. Luật nào trước đây cũng chỉ chọn trong các dòng khớp DAU_SPDX, nên lấy đủ mọi dòng đó là chứa trọn tập cũ."""
+        spec = importlib.util.spec_from_file_location("kiem_giay_phep", LENH)
+        mo_dun = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mo_dun)
+        manh = ("", "/*", "*/", "//", "<#", '"', "'", "`", "\\", "{", "<p>", "```", '"""')
+        for duoi in (".js", ".css", ".ps1", ".py", ".rs", ""):
+            for truoc in itertools.product(manh, repeat=3):
+                for dau in ("", "  ", " * ", "// ", "# ", "<!-- "):
+                    van_ban = "x\n" * 34 + "".join(truoc) + f"\n{dau}{SPDX}MIT\n" + "\n".join(truoc) + f"\n{dau}{SPDX}ISC\n"
+                    self.assertEqual([bt for _, bt in mo_dun.tim_spdx("a" + duoi, van_ban)], ["MIT", "ISC"], (duoi, truoc, dau))
 
-    def khoi_sau(self, duoi, dong, ket="*/"):
-        """Khối chú thích thật mở ở cuối dòng 35, khai AGPL ở dòng 36, không có dấu đầu dòng."""
-        with self.subTest(duoi=duoi, dong=dong):
-            self.truot({f"a{duoi}": "x();\n" * 34 + f"{dong}\n  {SPDX}AGPL-3.0-only\n{ket}\n"}, "[vàng] CHẶN", "dòng 36")
-
-    def test_hai_gach_trong_regex(self):
-        for dong in (r"x = /https?:\/\//.test(u); /*", r"x = /[//]/; /*", r"x = /a \//; /*", r"x = /[; //]/.test(u); /*",
-                     r"""x = /"/.test(u); /* "a" """):
-            self.khoi_sau(".js", dong)
-
-    def test_hai_gach_trong_url_khong_nhay(self):
-        for dong in ("a { b: url(https://example.com/x.png); } /*", "a { b: url(//example.com/x.png) } /*",
-                     "a { b: url( //example.com/x.png ); /*", "  //example.com/x.png); /*"):
-            for duoi in (".scss", ".less"):
-                self.khoi_sau(duoi, dong)
-
-    def test_hai_gach_trong_chu_jsx(self):
-        for dong in ("<p>https://example.com</p> {/*", "<p>a // b</p> {/*", "  // b {/*", "  xem; // b {x(/*", "  // b</p><p /*",
-                     "<p>don't</p> {/* don't"):
-            for duoi in (".jsx", ".tsx", ".js"):
-                self.khoi_sau(duoi, dong, "*/}")
-
-    def test_hai_gach_trong_chuoi_nhieu_dong(self):
-        for duoi, dong in ((".js", "  // b`; /*"), (".go", "  https://example.com`; /*"), (".cs", '  // b"; /*'), (".php", "  // b'; /*")):
-            self.khoi_sau(duoi, dong)
-
-    def test_dong_khong_chac_da_dong_khoi_thi_khong_mo(self):
-        dem = "x();\n" * 34
-        mau = f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"
-        self.qua({f"{i}.js": f"{dem}{dong}\n{mau}" for i, dong in enumerate((
-            "<p>https://example.com</p> {/* a */}", r"x = /\/\//; /* a */", "x(); // xem https://example.com", "x = a / b; // chia"))})
+    def test_spdx_trong_chuoi_di_qua_ngoai_le(self):
+        """Chấp nhận báo cả chuỗi. Người duyệt cho qua một lần theo vân tay."""
+        tep = {"a.js": "x();\n" * 34 + f"const mau = `\n  {SPDX}AGPL-3.0-only\n`\n"}
+        ra = self.truot(tep, "[vàng] CHẶN: a.js | AGPL-3.0-only", "dòng 36")
+        self.qua(tep, {"ngoai_le": [{"duong_dan": "a.js", "giay_phep": "AGPL-3.0-only", "van_tay": ra.split("vân tay ")[1].split()[0],
+                                     "ly_do": "mẫu", "nguoi_duyet": "mẫu", "het_han": "2999-01-01"}]})
+        # Nhưng chuỗi nằm sâu không chứng nhận thay giấy phép cho tệp nhúng.
+        self.truot({"vendor/a.js": "x();\n" * 34 + f"const mau = `\n  {SPDX}MIT\n`\n"}, "nhúng-thiếu-giấy-phép")
+        self.qua({"vendor/a.js": f"// {SPDX}MIT\n"})
 
     def test_phan_thua_sau_bieu_thuc(self):
         for bt in ("MIT AGPL-3.0-only", "MIT ISC", "(MIT) AGPL-3.0-only", "MIT )"):

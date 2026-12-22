@@ -108,22 +108,8 @@ DUOI_MA = {".py", ".js", ".ts", ".tsx", ".jsx", ".json", ".yml", ".yaml", ".toml
 TEN_GIAY_PHEP = re.compile(r"(?:(?:un)?licen[cs]es?|copying)(?:[-_. ].*)?|.*[-_. ]licen[cs]e", re.I)
 TEN_TAC_GIA = re.compile(r"(?:authors|contributors)(?:\..*)?", re.I)
 TEN_THONG_BAO = re.compile(r"(?:notice|third[-_ ]?party.*)(?:\..*)?", re.I)
-# Khối chú thích nhiều dòng theo loại tệp. Loại không có ở đây thì chỉ nhận chú thích có dấu ở đầu dòng.
-# Kèm phần bị bỏ qua khi tìm dấu mở: chuỗi đóng trên cùng dòng, và chú thích "//" (CSS không có loại này).
-# Hai phần đó chỉ được bỏ qua khi chắc chắn, xem con_mo_khoi().
-CHUOI = r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
-KHOI_CHU_THICH = {
-    ".ps1": ("<#", "#>", re.compile(r""""[^"]*"|'[^']*'|<#""")), ".css": ("/*", "*/", re.compile(CHUOI + r"|/\*")),
-} | dict.fromkeys(
-    (".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".java", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".go", ".rs",
-     ".scss", ".less", ".swift", ".kt", ".php"), ("/*", "*/", re.compile(CHUOI + r"|//.*|/\*")))
-# Đứng trước "//" hay dấu nháy trên cùng dòng thì có thể đang ở trong regex hoặc chữ JSX.
-TRUOC_KHONG_CHAC = re.compile(r"[/<]")
-# Đứng giữa "//" và "/*" thì "//" có thể là chữ thường, và ký tự này đưa về lại mã: hết chuỗi nhiều dòng, hết url(...),
-# hết chữ JSX.
-VE_LAI_MA = re.compile(r"""["'`){<]""")
 DUOI_TAI_LIEU = {".md", ".rst", ".adoc", ".txt", ".html"}
-DAU_SPDX = re.compile(r"([\s/#*;<!%-]*)SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
+DAU_SPDX = re.compile(r"[\s/#*;<!%-]*SPDX-License-Identifier:\s*(.+?)\s*(?:\*/|-->|#\})?\s*", re.I)
 KHOA_CHUA_DOC = re.compile(
     r"requirements.*\.txt|poetry\.lock|uv\.lock|pipfile\.lock|yarn\.lock|pnpm-lock\.yaml|cargo\.lock|go\.sum", re.I)
 THU_MUC_NHUNG = ["vendor", "vendors", "third_party", "third-party", "external"]
@@ -248,46 +234,19 @@ def xep_van_ban(tho):
         "có ký tự ẩn" if co_ky_tu_an(van_ban) else "không khớp nguyên văn mẫu đã biết"), []
 
 
-def con_mo_khoi(dong, dang_mo, khoi):
-    """Hết dòng này thì khối chú thích còn mở không. Dấu mở nằm trong chuỗi, như "src/**/*.js", không tính.
-
-    Máy chỉ đọc từng dòng nên không phân biệt hết được chú thích "//" và chuỗi với regex, url(...) không nháy, chữ JSX.
-    Khi không chắc thì mọi dấu mở đều tính: thà chặn nhầm còn hơn để lọt một khai báo.
-    """
-    mo, dong_khoi, mau = khoi
-    vi_tri = 0
-    truoc = ""  # phần mã đã đi qua, không gồm chuỗi và chú thích
-    while True:
-        if dang_mo:
-            het = dong.find(dong_khoi, vi_tri)
-            if het < 0:
-                return True
-            dang_mo, vi_tri = False, het + len(dong_khoi)
-        m = mau.search(dong, vi_tri)
-        if not m:
-            return False
-        truoc += dong[vi_tri:m.start()]
-        dang_mo, vi_tri = m[0] == mo, m.end()
-        cuoi = dong.rfind(mo)
-        if mo == "/*" and not dang_mo and cuoi >= m.start() and (
-                TRUOC_KHONG_CHAC.search(truoc) or (m[0].startswith("//") and VE_LAI_MA.search(dong, m.start(), cuoi))):
-            return dong.find(dong_khoi, cuoi + len(mo)) < 0
-
-
 def tim_spdx(duong_dan, van_ban):
-    """Sinh (số dòng, biểu thức). Tài liệu và chuỗi trong mã chỉ nhắc tới SPDX thì không phải khai báo."""
-    duoi = PurePosixPath(duong_dan).suffix.lower()
-    tai_lieu = duoi in DUOI_TAI_LIEU
-    khoi = KHOI_CHU_THICH.get(duoi)
-    trong_khoi = trong_chu_thich = False
+    """Sinh (số dòng, biểu thức) của mọi dòng chỉ gồm khai báo SPDX, dù nằm trong chú thích hay trong chuỗi.
+
+    Không đoán ranh giới chú thích: đoán sai là để lọt. Riêng tài liệu hay trích ví dụ nên chỉ xét 30 dòng đầu, ngoài khối mã.
+    """
+    tai_lieu = PurePosixPath(duong_dan).suffix.lower() in DUOI_TAI_LIEU
+    trong_khoi = False
     for so, dong in enumerate(van_ban.split("\n"), 1):
         if tai_lieu and dong.lstrip().startswith(("```", "~~~")):
             trong_khoi = not trong_khoi
         m = DAU_SPDX.fullmatch(dong)
-        if m and not trong_khoi and (so <= 30 or trong_chu_thich or (m[1].strip() and not tai_lieu)):
-            yield so, m[2]
-        if khoi and (khoi[0] in dong or trong_chu_thich):
-            trong_chu_thich = con_mo_khoi(dong, trong_chu_thich, khoi)
+        if m and not (tai_lieu and (trong_khoi or so > 30)):
+            yield so, m[1]
 
 
 def trung_mau_do(ma, do_them):
@@ -349,7 +308,7 @@ def xep_bieu_thuc(bieu_thuc, do_them=()):
             return mau
     except (ValueError, RecursionError):  # lồng quá sâu cũng là không đọc được
         pass
-    if CAM_AI.search(bo_dau_cau(bieu_thuc)) or any(trung_mau_do(m, do_them) for m in the if m not in ("(", ")")):
+    if CAM_AI.search(bo_dau_cau(bieu_thuc)) or any(trung_mau_do(m, do_them) for m in the):
         return DO
     return VANG
 
@@ -507,7 +466,8 @@ def quet(goc, chinh_sach):
                 them(VANG, duong_dan, khac, bam(tho), "tệp thông báo có nhắc giấy phép này")
         if b"spdx-license-" in tho.lower():
             for so, bieu_thuc in tim_spdx(duong_dan, van_ban):
-                co_spdx.add(duong_dan)
+                if so <= 30:  # một chuỗi nằm sâu trong mã không được chứng nhận thay giấy phép cho tệp nhúng
+                    co_spdx.add(duong_dan)
                 them_bieu_thuc(duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
         try:
             for noi, gp, goc_van_tay in doc_manifest(duong_dan, van_ban):
