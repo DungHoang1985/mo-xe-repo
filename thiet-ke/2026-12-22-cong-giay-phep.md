@@ -114,6 +114,7 @@ Cần Python 3.11 trở lên và git. Workflow [`kiem-cong.yml`](../.github/work
 - **Điều khoản nằm trong README hoặc trang web.** Cổng không đọc.
 - **Mệnh đề từ bốn từ trở xuống viết như một cái tên trong dòng bản quyền**, ví dụ “Cấm Bán Lại”. Tên giấy phép không có trong bảng nhận dạng, hoặc viết bằng chữ nhìn giống chữ Latin, cũng thuộc nhóm này. Một danh sách từ ngắn bắt được vài trường hợp nhưng không thể đủ. Người soát cần đọc các dòng `[lưu ý]` về bản quyền.
 - **Khai báo SPDX lẫn với mã trên cùng dòng**, hoặc có dấu chú thích ngoài nhóm `/ # * ; < ! % -`. Dòng đó không được nhận là khai báo.
+- **Khai báo giấy phép xanh trong chuỗi hay docstring ở 30 dòng đầu của tệp nhúng đơn lẻ.** Cổng không phân biệt chuỗi với chú thích, nên tệp đó được coi là có giấy phép. Người soát cần mở tệp nhúng đơn lẻ để xem.
 - **Khai báo SPDX nằm giữa tài liệu.** Tài liệu hay trích ví dụ, nên chỉ 30 dòng đầu được tính.
 - **Cách diễn đạt loại trừ AI chưa biết.** Vẫn bị chặn ở vàng vì lệch nguyên văn, nhưng người duyệt có thể không nhận ra.
 - **PR tự sửa cổng.** Workflow `pull_request` chạy bản nằm trong PR. Sửa script, chính sách hoặc workflow phải được người khác soát.

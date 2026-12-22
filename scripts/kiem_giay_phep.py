@@ -466,7 +466,8 @@ def quet(goc, chinh_sach):
                 them(VANG, duong_dan, khac, bam(tho), "tệp thông báo có nhắc giấy phép này")
         if b"spdx-license-" in tho.lower():
             for so, bieu_thuc in tim_spdx(duong_dan, van_ban):
-                if so <= 30:  # một chuỗi nằm sâu trong mã không được chứng nhận thay giấy phép cho tệp nhúng
+                # Chuỗi nằm sâu trong mã không được chứng nhận thay giấy phép cho tệp nhúng. CR đơn làm sai số dòng nên không nhận.
+                if so <= 30 and "\r" not in van_ban.replace("\r\n", "\n"):
                     co_spdx.add(duong_dan)
                 them_bieu_thuc(duong_dan, bieu_thuc, bam(f"{duong_dan}|{bieu_thuc}"), f"khai SPDX ở dòng {so}")
         try:

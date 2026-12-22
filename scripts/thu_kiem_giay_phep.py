@@ -313,6 +313,15 @@ class CongGiayPhep(unittest.TestCase):
         self.truot({"vendor/a.js": "x();\n" * 34 + f"const mau = `\n  {SPDX}MIT\n`\n"}, "nhúng-thiếu-giấy-phép")
         self.qua({"vendor/a.js": f"// {SPDX}MIT\n"})
 
+    def test_spdx_moc_30_dong(self):
+        for xuong_dong in ("\n", "\r\n"):
+            with self.subTest(ascii(xuong_dong)):
+                self.qua({"vendor/a.js": xuong_dong * 29 + f"// {SPDX}MIT{xuong_dong}"})
+                self.truot({"vendor/a.js": xuong_dong * 30 + f"// {SPDX}MIT{xuong_dong}"}, "nhúng-thiếu-giấy-phép")
+        self.truot({"vendor/a.js": "\r" * 35 + f"// {SPDX}MIT\n"}, "nhúng-thiếu-giấy-phép")
+        self.truot({"a.md": "\n" * 29 + f"{SPDX}AGPL-3.0-only\n"}, "[vàng] CHẶN", "dòng 30")
+        self.qua({"a.md": "\n" * 30 + f"{SPDX}AGPL-3.0-only\n"})
+
     def test_phan_thua_sau_bieu_thuc(self):
         for bt in ("MIT AGPL-3.0-only", "MIT ISC", "(MIT) AGPL-3.0-only", "MIT )"):
             with self.subTest(bt=bt):
