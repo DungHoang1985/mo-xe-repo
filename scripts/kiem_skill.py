@@ -2,12 +2,15 @@
 
     python -I scripts/kiem_skill.py kiem <gốc-skill> --ban-ke <tệp.json>
     python -I scripts/kiem_skill.py lap  <gốc-skill> --ban-ke <tệp.json> --phieu <mã> [--skill <tên> ...]
+    python -I scripts/kiem_skill.py do-mo-ta <gốc-skill>
 
-"kiem" không ghi gì. "lap" ghi mã mới cho đúng các skill được nêu; skill khác cũng đổi thì từ chối.
+"kiem" và "do-mo-ta" không ghi gì. "lap" ghi mã mới cho đúng các skill được nêu; skill khác cũng đổi thì từ chối.
+NHẮC không đổi mã thoát.
 Mã thoát: 0 đạt, 1 có lỗi, 2 không kiểm được (sai đường dẫn, không có skill, tệp đổi khi đang đọc).
 """
 
 import argparse
+import difflib
 import hashlib
 import json
 import os
@@ -152,26 +155,33 @@ def gia_tri(dong, i):
     return chu, None
 
 
-def kiem_frontmatter(ten_skill, chu):
-    dong = chu.lstrip("\ufeff").splitlines()
+def doc_frontmatter(chu):
+    """Trả (các dòng, {khóa cấp một: số dòng}, [lỗi cấu trúc])."""
+    dong, thay, loi = chu.lstrip("\ufeff").splitlines(), {}, []
     if not dong or dong[0].rstrip() != "---":
-        yield "frontmatter", "dòng đầu không phải ---"
-        return
+        return [], thay, ["dòng đầu không phải ---"]
     het = next((i for i, d in enumerate(dong[1:], 1) if d.rstrip() == "---"), None)
     if het is None:
-        yield "frontmatter", "thiếu dòng --- đóng"
-        return
-    dong, thay = dong[1:het], {}
+        return [], thay, ["thiếu dòng --- đóng"]
+    dong = dong[1:het]
     for i, d in enumerate(dong):
         if not d.strip() or d[0].isspace() or d[0] == "#" or d.startswith("- "):
             continue
         m = re.match(r"([A-Za-z_][\w-]*):(?:\s|$)", d)
         if not m:
-            yield "frontmatter", f"dòng {i + 2} không có dạng khóa: giá trị"
+            loi.append(f"dòng {i + 2} không có dạng khóa: giá trị")
         elif m[1] in thay:
-            yield "frontmatter", f"khóa {m[1]} lặp lại"
+            loi.append(f"khóa {m[1]} lặp lại")
         else:
             thay[m[1]] = i
+    return dong, thay, loi
+
+
+def kiem_frontmatter(ten_skill, chu):
+    dong, thay, loi_cau_truc = doc_frontmatter(chu)
+    yield from (("frontmatter", x) for x in loi_cau_truc)
+    if not dong and loi_cau_truc:
+        return
     for khoa, tran in (("name", 64), ("description", 1024)):
         gt, loi = gia_tri(dong, thay[khoa]) if khoa in thay else ("", None)
         if loi:
@@ -182,6 +192,163 @@ def kiem_frontmatter(ten_skill, chu):
             yield "frontmatter", f"{khoa} dài {len(gt)} ký tự, trần {tran}"
         elif khoa == "name" and (gt != posixpath.basename(ten_skill) or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", gt)):
             yield "frontmatter", "name phải trùng tên thư mục và chỉ gồm a-z, 0-9, gạch nối đơn"
+
+
+# Trường mà Claude Code đọc, theo tài liệu ngày 22/12/2026. Trường khác bị bỏ qua mà không báo.
+# https://code.claude.com/docs/en/skills (skill, command), /sub-agents (agent), /memory (rule)
+TRUONG_SKILL = set("""name description when_to_use argument-hint arguments disable-model-invocation user-invocable allowed-tools
+    disallowed-tools model effort context agent background hooks paths shell metadata license compatibility""".split())
+TRUONG = {
+    "skill": TRUONG_SKILL,
+    "commands": TRUONG_SKILL - {"name", "paths"},
+    "agents": set("""name description tools disallowedTools model permissionMode maxTurns autoCompactWindow skills mcpServers hooks memory
+        background omitClaudeMd effort isolation color initialPrompt experimental""".split()),
+    "rules": {"paths"},
+}
+BAT_TAT = dict.fromkeys(("true", "yes", "on", "1"), True) | dict.fromkeys(("false", "no", "off", "0"), False)
+MO_TOANG = {"Bash", "Bash(*)", "Write(*)", "Edit(*)"}
+MOT_CONG_CU = re.compile(r"[^\s,()]+(?:\([^()]*\))?")
+
+
+class KhongDocDuoc(Exception):
+    pass
+
+
+def tach_truong(dong, thay, khoa):
+    """Trả (phần sau dấu hai chấm, các dòng thô bên dưới cho tới khóa kế tiếp)."""
+    i = thay[khoa]
+    return dong[i].split(":", 1)[1].strip(), dong[i + 1:min((n for n in thay.values() if n > i), default=len(dong))]
+
+
+def doc_chuoi(dong, thay, khoa):
+    """Đọc một chuỗi. Danh sách, rỗng, null hay dạng nào không chắc thì KhongDocDuoc, không đoán."""
+    tho, khoi = tach_truong(dong, thay, khoa)
+    if tho[:1] in ("|", ">"):
+        # Chỉ nhận một đoạn liền, thụt lề đều. Dòng trống, chú thích, thụt sâu hơn đều làm đổi nội dung.
+        chac = len({len(d) - len(d.lstrip(" ")) for d in khoi}) == 1 and all(
+            d[:1] == " " and d == d.rstrip() and d.lstrip()[0] != "#" for d in khoi)
+    else:
+        while khoi and (not khoi[-1].strip() or khoi[-1][0] == "#"):
+            khoi = khoi[:-1]
+        chac = all(d[:1].isspace() and d.strip() for d in khoi)
+    chu, loi = gia_tri(dong, thay[khoa])
+    if not chac or loi or not chu or tho.lower() in ("null", "~"):
+        raise KhongDocDuoc(khoa)
+    return chu
+
+
+def doc_danh_sach(dong, thay, khoa):
+    """Đọc allowed-tools, trường duy nhất ở đây được viết thành danh sách. Trả danh sách chuỗi."""
+    if khoa not in thay:
+        return []
+    tho, khoi = tach_truong(dong, thay, khoa)
+    thut = {re.match(r"\s*", d)[0] for d in khoi if d.strip()}
+    khoi = [d.strip() for d in khoi if d.strip()]
+    if not tho and not khoi:
+        return []
+    if not tho and len(thut) == 1 and all(d.startswith("- ") for d in khoi):
+        muc = [d[2:] for d in khoi]
+    elif tho.startswith("["):
+        ca_doan = " ".join([tho, *khoi])
+        try:
+            if all(isinstance(x, str) for x in json.loads(ca_doan)):
+                return json.loads(ca_doan)  # mọi chuỗi đều trong nháy kép
+        except ValueError:
+            pass
+        if not re.fullmatch(r"""\[[^\[\]{}"'#]*\]""", ca_doan):
+            raise KhongDocDuoc(khoa)
+        muc = [x for x in ca_doan[1:-1].split(",") if x.strip()]
+    else:
+        return [doc_chuoi(dong, thay, khoa)]
+    doc = [gia_tri([f"x: {x}"], 0) for x in muc]
+    if any(loi for _, loi in doc):
+        raise KhongDocDuoc(khoa)
+    return [x for x, _ in doc]
+
+
+def doc_bat_tat(dong, thay, khoa, mac_dinh):
+    if khoa not in thay:
+        return mac_dinh
+    chu = doc_chuoi(dong, thay, khoa).lower()
+    if chu not in BAT_TAT:
+        raise KhongDocDuoc(khoa)
+    return BAT_TAT[chu]
+
+
+def kiem_khai_bao(loai, chu):
+    """Khai báo bị Claude Code bỏ qua im lặng. Sinh (có phải lỗi không, mã, chữ)."""
+    dong, thay, loi = doc_frontmatter(chu)
+    if not chu.lstrip("\ufeff").startswith("---"):
+        return  # không có frontmatter thì không khai báo gì
+    if loi:
+        yield False, "khong-doc-duoc", "; ".join(loi)
+        return
+    for khoa in sorted(thay.keys() - TRUONG[loai]):
+        gan = difflib.get_close_matches(khoa, sorted(TRUONG[loai]), 1, 0.75)
+        yield False, "truong-la", f"{khoa} không phải trường của {loai}, sẽ bị bỏ qua" + (f"; gần giống {gan[0]}" if gan else "")
+    if loai not in ("skill", "commands"):
+        return
+    co = {}
+    for khoa, mac_dinh in (("disable-model-invocation", False), ("user-invocable", True)):
+        try:
+            co[khoa] = doc_bat_tat(dong, thay, khoa, mac_dinh)
+        except KhongDocDuoc as l:
+            yield False, "khong-doc-duoc", str(l)
+    if co == {"disable-model-invocation": True, "user-invocable": False}:
+        yield True, "kich-hoat-chet", "disable-model-invocation bật và user-invocable tắt: không ai gọi được"
+    try:
+        muc = doc_danh_sach(dong, thay, "allowed-tools")
+        if any(MOT_CONG_CU.sub("", x).strip(" ,") for x in muc):
+            raise KhongDocDuoc("allowed-tools")
+        if rong := sorted(MO_TOANG.intersection(c for x in muc for c in MOT_CONG_CU.findall(x))):
+            yield False, "mo-toang", "allowed-tools có " + ", ".join(rong)
+    except KhongDocDuoc as l:
+        yield False, "khong-doc-duoc", str(l)
+
+
+def kiem_khai_bao_ca_goc(tep, cac_skill):
+    """Skill, và tệp .md trong commands, agents, rules nằm ngay dưới gốc."""
+    can = [(f"{d}/SKILL.md", "skill") for d in cac_skill]
+    can += [(t, t.split("/")[0]) for t in sorted(tep) if t.split("/")[0] in ("commands", "agents", "rules") and t.endswith(".md")
+            and not any(t.startswith(d + "/") for d in cac_skill)]
+    for ten, loai in can:
+        try:
+            khai_bao = list(kiem_khai_bao(loai, tep[ten].decode("utf-8")))
+        except UnicodeDecodeError:  # với skill, kiem_noi_dung đã báo LỖI utf-8
+            khai_bao = [] if loai == "skill" else [(False, "khong-doc-duoc", "không phải UTF-8")]
+        for la_loi, ma, chu in khai_bao:
+            yield la_loi, ma, f"{ten}: {chu}"
+
+
+def do_mo_ta(cac_skill):
+    """Trả ({skill tự kích hoạt: số ký tự description và when_to_use}, [skill không đọc được])."""
+    do, hong = {}, []
+    for ten, tep_skill in cac_skill.items():
+        try:
+            dong, thay, loi = doc_frontmatter(tep_skill["SKILL.md"].decode("utf-8"))
+            if loi or "description" not in thay:
+                raise KhongDocDuoc("; ".join(loi) or "thiếu description")
+            if not doc_bat_tat(dong, thay, "disable-model-invocation", False):
+                do[ten] = sum(len(doc_chuoi(dong, thay, khoa)) for khoa in ("description", "when_to_use") if khoa in thay)
+        except KhongDocDuoc as l:
+            hong.append(f"{ten}: {l}")
+        except UnicodeDecodeError:
+            hong.append(f"{ten}: không phải UTF-8")
+    return do, hong
+
+
+def in_mo_ta(cac_skill, loi):
+    do, hong = do_mo_ta(cac_skill)
+    hong += [f"{chu}: liên kết, không đi theo" for ma, chu in loi if ma == "lien-ket-tuong-trung"]
+    an = {ten: do.pop(ten) for ten in list(do) if ten.startswith(".") or "/." in ten}
+    print(f"{sum(do.values())} ký tự mô tả của {len(do)} skill tự kích hoạt; {len(cac_skill)} skill trong gốc.")
+    if an:
+        print(f"Không cộng thư mục ẩn: {sum(an.values())} ký tự của {len(an)} skill.")
+    for ten, so in sorted(do.items(), key=lambda x: (-x[1], x[0]))[:5]:
+        print(f"{so:6} {sach(ten)}")
+    for x in hong:
+        print(f"KHÔNG ĐỌC ĐƯỢC, chưa tính: {sach(x)}")
+    return 2 if hong else 0
 
 
 def kiem_lien_ket(ten_tep, chu, tep_skill):
@@ -276,23 +443,30 @@ def main(doi_so=None):
     for luong in (sys.stdout, sys.stderr):
         luong.reconfigure(encoding="utf-8", errors="backslashreplace")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("lenh", choices=["kiem", "lap"])
+    p.add_argument("lenh", choices=["kiem", "lap", "do-mo-ta"])
     p.add_argument("goc", type=Path)
-    p.add_argument("--ban-ke", type=Path, required=True)
+    p.add_argument("--ban-ke", type=Path, help="bắt buộc với kiem và lap")
     p.add_argument("--phieu", default="", help="mã phiếu duyệt, bắt buộc với lap")
     p.add_argument("--skill", action="append", default=[], help="skill được phiếu cho đổi, lặp lại được")
     a = p.parse_args(doi_so)
+    if a.lenh != "do-mo-ta" and a.ban_ke is None:
+        p.error(f"{a.lenh} cần --ban-ke")
     if a.lenh == "lap" and not a.phieu.strip():
         p.error("lap cần --phieu")
     try:
         tep, loi, dem = duyet(a.goc)
         cac_skill = gom_skill(tep)
+        if a.lenh == "do-mo-ta":
+            return in_mo_ta(cac_skill, loi)
         if any(a.ban_ke.resolve().is_relative_to((a.goc / s).resolve()) for s in cac_skill):
             raise LoiDauVao("Đặt bản kê ngoài thư mục skill.")
         loi += [("ten-tep", f"{t}: tên phải là SKILL.md viết hoa") for t in tep
                 if posixpath.basename(t).lower() == "skill.md" and posixpath.basename(t) != "SKILL.md"]
         for ten, tep_skill in cac_skill.items():
             loi += [(ma, f"{ten}: {chu}") for ma, chu in kiem_noi_dung(ten, tep_skill)]
+        khai_bao = list(kiem_khai_bao_ca_goc(tep, cac_skill))
+        loi += [(ma, chu) for la_loi, ma, chu in khai_bao if la_loi]
+        nhac = [(ma, chu) for la_loi, ma, chu in khai_bao if not la_loi]
         moi = {ten: mo_ta(t) for ten, t in cac_skill.items()}
         lan_dau = a.lenh == "lap" and not a.ban_ke.exists()
         cu = {} if lan_dau else doc_ban_ke(a.ban_ke)
@@ -304,6 +478,8 @@ def main(doi_so=None):
             loi += [("ngoai-phieu", f"{ten}: được nêu nhưng không đổi") for ten in a.skill if ten not in dict(lech)]
         for ma, chu in loi:
             print(f"LỖI [{ma}] {sach(chu)}")
+        for ma, chu in nhac:
+            print(f"NHẮC [{ma}] {sach(chu)}")
         for t in dem:
             print(f"[lưu ý] KHÔNG BĂM {sach(t)}: bộ đệm Python, nên xóa")
         if a.lenh == "lap" and not loi:
@@ -317,7 +493,7 @@ def main(doi_so=None):
     except (LoiDauVao, OSError) as l:
         print(f"LỖI: {l}", file=sys.stderr)
         return 2
-    print(f"{len(moi)} skill, {len(loi)} lỗi.")
+    print(f"{len(moi)} skill, {len(loi)} lỗi, {len(nhac)} nhắc.")
     return int(bool(loi))
 
 

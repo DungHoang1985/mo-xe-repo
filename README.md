@@ -25,7 +25,7 @@ Kho công khai chỉ dùng tên thành phần chung như “plugin theo dõi phi
 |---|---|---|
 | `scripts/quet_rieng_tu.py` | Tìm email, đường dẫn máy, khóa truy cập trong Markdown | |
 | `scripts/kiem_giay_phep.py` | Chặn mã nhúng có giấy phép lạ, thiếu hoặc loại trừ AI | [Cổng giấy phép](thiet-ke/2026-12-22-cong-giay-phep.md) |
-| `scripts/kiem_skill.py` | So thư mục skill với bản kê đã duyệt, tìm ký tự ẩn và liên kết hỏng | [Toàn vẹn skill](thiet-ke/2026-12-22-toan-ven-skill.md) |
+| `scripts/kiem_skill.py` | So thư mục skill với bản kê đã duyệt, tìm ký tự ẩn, liên kết hỏng và khai báo bị bỏ qua im lặng; đo độ dài mô tả | [Toàn vẹn skill](thiet-ke/2026-12-22-toan-ven-skill.md) |
 | `scripts/kiem_pr.py` | Lọc lỗi rõ ràng của một PR trước khi xếp hàng người soát | [Lưới lọc PR](thiet-ke/2026-12-22-luoi-loc-pr.md) |
 
 Chỉ dùng thư viện chuẩn, cần Python 3.11 trở lên. Các tệp `scripts/thu_*.py` là phép thử, CI chạy trên mỗi PR.
